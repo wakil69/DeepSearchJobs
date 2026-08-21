@@ -5,10 +5,12 @@ services:
     container_name: backend-deepsearchjobs
     restart: always
     env_file:
+      - ./.env
       - ./backend/.env.production
-      - ./backend/db/.env
+    environment:
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:?Set RABBITMQ_DEFAULT_USER in .env}:${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS in .env}@rabbitmq:5672
     ports:
-    - "4000:4000"
+      - "127.0.0.1:4000:4000"
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -26,7 +28,7 @@ services:
     env_file:
       - ./frontend/.env.production
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       - backend-deepsearchjobs
     networks:
@@ -35,11 +37,10 @@ services:
   rabbitmq:
     image: rabbitmq:3-management
     ports:
-      - "5672:5672"
-      - "15672:15672"  # management UI at http://localhost:15672
+      - "127.0.0.1:15672:15672"  # management UI at http://localhost:15672
     environment:
-      RABBITMQ_DEFAULT_USER: guest
-      RABBITMQ_DEFAULT_PASS: guest
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:?Set RABBITMQ_DEFAULT_USER in .env}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS in .env}
     healthcheck:
       test: ["CMD", "rabbitmqctl", "status"]
       interval: 10s
@@ -53,10 +54,44 @@ services:
   redis:
     image: redis:8.2
     restart: always
-    ports:
-      - "6379:6379"
     volumes:
       - redis_data_deepsearchjobs:/data
+    networks:
+      - deepsearchjobs-network
+
+  # Optional local OpenAI-compatible LLM server. This service is disabled by
+  # default and requires an NVIDIA GPU available to Docker. Start it with
+  # `make vllm-prod-up`. Use Qwen/Qwen3.5-2B below on GPUs with less VRAM.
+  vllm:
+    image: vllm/vllm-openai:v0.26.0
+    container_name: vllm
+    profiles: ["local-llm"]
+    ipc: host
+    gpus: all
+    ports:
+      # Bind only to localhost; containers can still use http://vllm:8000/v1.
+      - "127.0.0.1:8000:8000"
+    environment:
+      VLLM_API_KEY: local-vllm
+    volumes:
+      - huggingface_cache_deepsearchjobs:/root/.cache/huggingface
+      - vllm_cache_deepsearchjobs:/root/.cache/vllm
+    command:
+      - --model
+      - Qwen/Qwen3.5-4B
+      - --served-model-name
+      - qwen-local
+      - --max-model-len
+      - "8192"
+      - --gpu-memory-utilization
+      - "0.85"
+      # The scraper sends text and expects short structured responses, so skip
+      # the vision encoder and disable Qwen's token-intensive thinking mode.
+      - --language-model-only
+      - --reasoning-parser
+      - qwen3
+      - --default-chat-template-kwargs
+      - '{"enable_thinking": false}'
     networks:
       - deepsearchjobs-network
 
@@ -69,9 +104,12 @@ services:
       - postgres-deepsearchjobs
     env_file:
       - ./worker/.env
+      - ./.env
     environment:
-      - WORKER_ID=analyser
-      - NODE_ENV=production
+      WORKER_ID: analyser
+      NODE_ENV: production
+      RABBITMQ_USER: ${RABBITMQ_DEFAULT_USER:?Set RABBITMQ_DEFAULT_USER in .env}
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS in .env}
     volumes:
       - ./logs:/app/logs
     networks:
@@ -86,9 +124,12 @@ services:
       - postgres-deepsearchjobs
     env_file:
       - ./worker/.env
+      - ./.env
     environment:
-      - WORKER_ID=checker
-      - NODE_ENV=production
+      WORKER_ID: checker
+      NODE_ENV: production
+      RABBITMQ_USER: ${RABBITMQ_DEFAULT_USER:?Set RABBITMQ_DEFAULT_USER in .env}
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS in .env}
     volumes:
       - ./logs:/app/logs
     networks:
@@ -99,16 +140,18 @@ services:
     restart: always
     container_name: postgres-deepsearchjobs
     environment:
-      POSTGRES_USER: admin
-      POSTGRES_PASSWORD: admin
-      POSTGRES_DB: deepsearchjobs
+      POSTGRES_USER: ${PG_USER:?Set PG_USER in .env}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:?Set PG_PASSWORD in .env}
+      POSTGRES_DB: ${PG_DATABASE:?Set PG_DATABASE in .env}
+      DEBEZIUM_USER: ${DEBEZIUM_USER:?Set DEBEZIUM_USER in .env}
+      DEBEZIUM_PWD: ${DEBEZIUM_PWD:?Set DEBEZIUM_PWD in .env}
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - postgres_data_deepsearchjobs:/var/lib/postgresql/data
       - ./backend/db/connect/scripts/configure_postgres_configuration.sh:/scripts/configure_postgres_configuration.sh
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U admin -d postgres"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -118,12 +161,10 @@ services:
 
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.19.3
-    ports:
-      - "9200:9200"
     environment:
       - node.name=es01
       - discovery.type=single-node
-      - ELASTIC_PASSWORD=admin
+      - ELASTIC_PASSWORD=${ELASTIC_PASSWORD:?Set ELASTIC_PASSWORD in .env}
       - xpack.security.enabled=true
       - xpack.security.http.ssl.enabled=false
       - xpack.security.transport.ssl.enabled=false
@@ -205,9 +246,8 @@ services:
     depends_on:
       - kafka
       - elasticsearch
-    ports:
-      - "8083:8083"
     environment:
+      NODE_ENV: production
       BOOTSTRAP_SERVERS: kafka:29092                
       GROUP_ID: 1
       CONFIG_STORAGE_TOPIC: connect_configs
@@ -227,7 +267,7 @@ services:
       CONNECT_CONSUMER_FETCH_MAX_BYTES: 12582912             # 12 MB    
     volumes:
       - ./backend/db/connect/scripts:/scripts
-      - ./backend/db/.env:/env/.env
+      - ./.env:/env/.env:ro
     networks:
       - deepsearchjobs-network
 
@@ -238,8 +278,9 @@ volumes:
   rabbitmq_data_deepsearchjobs:
   redis_data_deepsearchjobs:
   esdata_deepsearchjobs:
+  huggingface_cache_deepsearchjobs:
+  vllm_cache_deepsearchjobs:
 
 networks:
   deepsearchjobs-network:
     driver: bridge
-  

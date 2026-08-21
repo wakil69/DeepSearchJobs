@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import customRequest from "../../lib/axios";
+import { getApiErrorMessage } from "../../lib/apiErrors";
 
 export interface ImportCompaniesResponse {
   message: string;
@@ -48,11 +49,13 @@ export default function useImportCompanies() {
       queryClient.invalidateQueries({ queryKey: ["all-companies"] });
       setTimeout(() => setMessage(null), 3000);
     },
-    onError: (error: any) => {
+    onError: (error: unknown) => {
       console.error("Error importing companies:", error);
       setMessage(
-        error?.response?.data?.message ??
+        getApiErrorMessage(
+          error,
           "An error occurred while importing companies."
+        )
       );
     },
   });

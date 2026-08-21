@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="img/Play2PathBlue.png" alt="Play2Path Logo" width="300"/>
+  <img src="img/logo-deepsearchjobs.png" alt="DeepSearchJobs Logo" width="300"/>
 </p>
 
 <p align="center">
@@ -18,7 +18,7 @@
   <a href="https://x.com/play2path" target="_blank">
     <img src="https://img.shields.io/badge/Follow%20on%20X-black?style=for-the-badge&logo=x&logoColor=white" alt="Follow on X"/>
   </a>
-  <a href="https://www.linkedin.com/company/play2path" target="_blank">
+  <a href="https://www.linkedin.com/company/deepsearchjobs" target="_blank">
     <img src="https://img.shields.io/badge/Follow%20on%20LinkedIn-blue?style=for-the-badge&logo=linkedin&logoColor=white" alt="Follow on LinkedIn"/>
   </a>
 </p>
@@ -30,7 +30,7 @@ Its purpose is to **find and extract unique job opportunities** from sources tha
 
 Unlike traditional job boards, DeepSearchJobs focuses on **hidden, high-value, niche, or hard-to-access opportunities**, offering users unique insights into the job market.
 
-This module powers part of Play2Path’s advanced job-discovery engine by combining:
+This advanced job-discovery engine by combining:
 
 - Smart scraping
 - Asynchronous job ingestion
@@ -60,7 +60,7 @@ Across the web, thousands of **unique job opportunities** exist that are *not pu
 
 **DeepSearchJobs** exists to reveal these hidden opportunities.
 
-It focuses specifically on discovering **low-competition, high-value job postings** that most job seekers never see, giving Play2Path users a genuine edge in their job search.
+It focuses specifically on discovering **low-competition, high-value job postings** that most job seekers never see, giving DeepSearchJobs users a genuine edge in their job search.
 
 On top of that, **we also fetch direct contacts whenever available** — hiring managers, HR emails, founders, or team leads.
 Having the right contact dramatically increases your chances of being *seen*, *considered*, and *fast-tracked*.
@@ -76,10 +76,10 @@ Together, this creates a powerful advantage:
 
 You can use **DeepSearchJobs** in two ways:
 
-### **1. Use Play2Path Online**
+### **1. Use it Online**
 The simplest option is to use the full platform directly:
 
-👉 **Visit : https://www.play2path.com**
+👉 **Visit : https://www.deepsearchjobs.com**
 
 There, DeepSearchJobs runs automatically and retrieves unique job opportunities for you.
 
@@ -109,12 +109,77 @@ If you have additional data, DeepSearchJobs will process companies much more qui
 
 The more info you provide, the better the scraping performance.
 
-▶️ **Run the Module**
+#### **Configure the environment**
 
-Once your `.xlsx` file is ready, simply launch the following script:
+Create the local environment files from the provided templates:
 
 ```bash
-./launch_prod_mode.sh
+cp .env.example .env
+cp backend/db/.env.example backend/db/.env
+cp worker/.env.example worker/.env
+cp frontend/.env.example frontend/.env.production
+```
+
+Review the generated files and replace every `change-me` value. The root
+`.env` is the source of truth for production infrastructure credentials; make
+the matching database values in the other environment files consistent when
+running development tools directly on the host. Keep all `.env` files private
+and do not commit them.
+
+The worker needs an LLM for structured job extraction. Choose one of the
+following options.
+
+##### **Option A: External AI provider**
+
+Configure the primary OpenAI-compatible provider in `worker/.env`:
+
+```env
+LLM_API_KEY=your-provider-api-key
+LLM_MODEL=your-provider-model
+LLM_BASE_URL=https://your-provider.example/v1
+```
+
+Any provider exposing an OpenAI-compatible Chat Completions API can be used.
+
+##### **Option B: Local vLLM (no external AI provider)**
+
+The optional vLLM service requires an NVIDIA GPU available to Docker. It serves
+`Qwen/Qwen3.5-4B` by default and keeps the downloaded model in a Docker volume.
+
+Configure `worker/.env` as follows:
+
+```env
+LLM_API_KEY=local-vllm
+LLM_MODEL=qwen-local
+LLM_BASE_URL=http://vllm:8000/v1
+```
+
+For a smaller model, replace `Qwen/Qwen3.5-4B` with
+`Qwen/Qwen3.5-2B` in `docker-compose.yml`.
+
+You may also configure an optional fallback provider. It is used only after
+all attempts with the primary provider fail:
+
+```env
+LLM_BACKUP_API_KEY=your-backup-api-key
+LLM_BACKUP_MODEL=your-backup-model
+LLM_BACKUP_BASE_URL=https://your-backup-provider.example/v1
+```
+
+Leave the three backup values empty to disable failover.
+
+▶️ **Run the Module**
+
+With an external AI provider, run:
+
+```bash
+make prod
+```
+
+To run the complete stack with the optional local vLLM server, run instead:
+
+```bash
+make prod-vllm
 ```
 
 When the process finishes, open:
@@ -137,8 +202,6 @@ A full video tutorial is available here:
 
 DeepSearchJobs is an evolving module, and there are several areas where contributors can help push it even further.
 Here are some ideas currently on the roadmap:
-
-* [ ] **Better code refactoring**
 
 * [ ] **Faster "job still open" check**
   Speed up availability detection by leveraging the `hash_job_description_page` column in the `all_jobs` table — use Hamming distance comparisons on page content hashes to efficiently determine whether a job listing is still active.
@@ -173,3 +236,6 @@ This means:
 
 👉 For full legal details, see the official license text:
 **[GNU AGPL v3.0](https://www.gnu.org/licenses/agpl-3.0.html)**
+
+Bundled third-party components remain under their respective licenses. See
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for details.

@@ -1,6 +1,15 @@
 #!/bin/bash
 set -e
 
+if [[ ! -f .env ]]; then
+  echo "ERROR: Missing .env. Copy .env.example to .env and set secure credentials."
+  exit 1
+fi
+
+set -a
+source .env
+set +a
+
 # Build the base worker
 cd base_worker
 
@@ -29,9 +38,7 @@ DB_DIR="/app/dist/db/drizzle"
 # Database local connection info to postgres container
 PG_HOST=localhost
 PG_PORT=5433
-PG_USER=admin
-PG_PASSWORD=admin
-PG_DB=deepsearchjobs
+PG_DB="$PG_DATABASE"
 
 # Ensure database exists
 echo "Checking if database '$PG_DB' exists on $PG_HOST:$PG_PORT..."

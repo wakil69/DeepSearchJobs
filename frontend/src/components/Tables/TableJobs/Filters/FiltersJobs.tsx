@@ -82,7 +82,9 @@ export default function FiltersJobs({
     </components.Control>
   );
 
-  const controlRegions = (props: ControlProps<any, true>) => (
+  const controlRegions = (
+    props: ControlProps<{ value: string; label: string }, true>
+  ) => (
     <components.Control {...props} className="pl-2">
       <Map className="ml-2 mr-2 w-5 h-5 text-gray-500 shrink-0" />
       {props.children}

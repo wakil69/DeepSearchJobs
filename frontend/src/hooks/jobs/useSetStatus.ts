@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import customRequest from "../../lib/axios";
 import { useState } from "react";
 import type { SetJobStatusPayload } from "../../types/jobs";
+import { getApiErrorMessage } from "../../lib/apiErrors";
 
 export default function useSetStatus() {
   const queryClient = useQueryClient();
@@ -18,12 +19,13 @@ export default function useSetStatus() {
       }
 
       return response.data;
-    } catch (err: any) {
-      if (err.response && err.response.data && err.response.data.message) {
-        throw new Error(err.response.data.message);
-      } else {
-        throw new Error("An unexpected error occurred. Please try again.");
-      }
+    } catch (err: unknown) {
+      throw new Error(
+        getApiErrorMessage(
+          err,
+          "An unexpected error occurred. Please try again."
+        )
+      );
     }
   };
 

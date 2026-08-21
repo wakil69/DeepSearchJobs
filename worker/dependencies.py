@@ -14,14 +14,35 @@ NODE_ENV = os.getenv("NODE_ENV", "unknown")
 PREFIX_ENV = "DEV" if NODE_ENV == "development" else ""
 
 # LLM Params
-LLM_MODEL: str = os.getenv("LLM_MODEL", "")
-LLM_API_KEY: str = os.getenv("LLM_API_KEY", "")
-LLM_BASE_URL: str = os.getenv("LLM_BASE_URL", "")
+def get_llm_setting(name: str) -> str:
+    """Return the development override when set, otherwise the shared value."""
+    if PREFIX_ENV:
+        override = os.getenv(f"{name}_{PREFIX_ENV}")
+        if override:
+            return override
+    return os.getenv(name, "")
+
+
+LLM_MODEL: str = get_llm_setting("LLM_MODEL")
+LLM_API_KEY: str = get_llm_setting("LLM_API_KEY")
+LLM_BASE_URL: str = get_llm_setting("LLM_BASE_URL")
+LLM_BACKUP_MODEL: str = get_llm_setting("LLM_BACKUP_MODEL")
+LLM_BACKUP_API_KEY: str = get_llm_setting("LLM_BACKUP_API_KEY")
+LLM_BACKUP_BASE_URL: str = get_llm_setting("LLM_BACKUP_BASE_URL")
 
 llm_client = AsyncOpenAI(
     api_key=LLM_API_KEY,
     base_url=LLM_BASE_URL,
 )
+
+# The backup provider is entirely optional. Requiring both a model and API key
+# prevents an incomplete backup configuration from affecting normal startup.
+backup_llm_client: AsyncOpenAI | None = None
+if LLM_BACKUP_MODEL and LLM_BACKUP_API_KEY:
+    backup_llm_client = AsyncOpenAI(
+        api_key=LLM_BACKUP_API_KEY,
+        base_url=LLM_BACKUP_BASE_URL or None,
+    )
 
 # Encoder
 encoder_model = SentenceTransformer("paraphrase-multilingual-MiniLM-L12-v2", device="cpu")

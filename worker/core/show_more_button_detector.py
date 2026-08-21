@@ -12,7 +12,12 @@ from typing import List, Tuple, Optional, Callable, Any
 from collections import defaultdict
 from urllib.parse import urlparse
 from playwright.async_api import Page
-from worker.dependencies import llm_client, LLM_MODEL
+from worker.dependencies import (
+    backup_llm_client,
+    llm_client,
+    LLM_BACKUP_MODEL,
+    LLM_MODEL,
+)
 from worker.utils.text_utils import hash_page_content, extract_visible_text
 from worker.utils.xpath_utils import find_first_existing_xpath
 from worker.core.page_processing.page_processing import PageProcessing
@@ -111,6 +116,8 @@ class ShowMoreButtonDetector:
                 temperature=0.0,
                 retry=True,
                 pydantic_model=ButtonLoadMoreIdentifier,
+                backup_llm_client=backup_llm_client,
+                backup_model=LLM_BACKUP_MODEL,
             )
 
             try:

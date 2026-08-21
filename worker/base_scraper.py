@@ -40,7 +40,11 @@ class BaseScraper:
             return None
 
         proxy_str = random.choice(proxies)
-        self.session_logger.info(f"Using proxy: {proxy_str}")
+
+        # Never write proxy credentials to logs. Only the server address is
+        # useful for diagnostics and is safe to retain.
+        proxy_server = proxy_str.rsplit("@", 1)[-1]
+        self.session_logger.info(f"Using proxy server: {proxy_server}")
 
         # Handle both "username:password@host:port" and "host:port" formats
         if "@" in proxy_str:
@@ -68,14 +72,22 @@ class BaseScraper:
         except Exception:
             pass
 
+        if request.resource_type in {
+            "media",
+            "font",
+            "beacon",
+        }:
+            # self.logger.info(f"Blocked resource: {request.resource_type} -> {hostname}")
+            return route.abort()
+
         # Block media files
         if any(url.lower().endswith(ext.replace("*", "")) for ext in MEDIA_EXTENSIONS):
-            self.session_logger.debug(f"🖼️ Blocked media: {url}")
+            self.session_logger.debug(f"Blocked media: {url}")
             return route.abort()
 
         # Block ad/tracker domains
         if any(domain in hostname for domain in BLOCKED_ADS):
-            self.session_logger.debug(f"🛑 Blocked ad/tracker: {hostname}")
+            self.session_logger.debug(f"Blocked ad/tracker: {hostname}")
             return route.abort()
 
         return route.continue_()
@@ -123,6 +135,3 @@ class BaseScraper:
         await self.clean_contexts_playwright()
         await self.create_context_with_proxy()
         self.session_logger.info("Playwright context restarted successfully.")
-
-
-  

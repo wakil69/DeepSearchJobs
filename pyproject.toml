@@ -1,11 +1,11 @@
 [project]
 name = "deepsearchjobs"
 version = "0.1.0"
-description = "DeepSearchJobs is a module of Play2Path dedicated to fetching unique job opportunities across the web, helping you discover and apply to positions that best match your profile, increasing your chances of success."
+description = "DeepSearchJobs fetches unique job opportunities across the web and helps users discover positions matching their profile."
 authors = [
     {name = "abdelwakil.benabdi@play2path.com"}
 ]
-license = {text = "CC BY-NC 4.0"}
+license = "AGPL-3.0-only"
 readme = "README.md"
 requires-python = ">=3.12,<4.0"
 dependencies = [

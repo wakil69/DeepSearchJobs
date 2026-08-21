@@ -12,11 +12,14 @@ async def call_llm_structured(
     max_tokens: int = 1024,
     temperature: float = 0.0,
     retry: bool = True,
+    backup_llm_client: Optional[Any] = None,
+    backup_model: Optional[str] = None,
 ) -> Optional[T]:
     """
     Calls an LLM and returns a validated structured dictionary
     using a Pydantic model for schema validation.
-    Automatically retries once if the first call fails.
+    Automatically retries once if the first call fails, then uses the optional
+    backup provider if one is configured.
 
     Parameters
     ----------
@@ -35,18 +38,22 @@ async def call_llm_structured(
     temperature : float, optional
         Sampling temperature. Default is 0.0.
     retry : bool, optional
-        Whether to retry once if the first attempt fails. Default is True.
+        Whether to retry each configured provider once. Default is True.
+    backup_llm_client : Any, optional
+        Secondary OpenAI-compatible client used after the primary fails.
+    backup_model : str, optional
+        Model exposed by the secondary provider.
 
     Returns
     -------
-    dict | None
-        A validated Python dictionary if successful, otherwise None.
+    T | None
+        A validated Pydantic model if successful, otherwise None.
     """
 
-    async def _attempt_request() -> T:
+    async def _attempt_request(client: Any, selected_model: str) -> T:
         """Encapsulates a single attempt to call the LLM."""
-        llm_response = await llm_client.chat.completions.parse(
-            model=model,
+        llm_response = await client.chat.completions.parse(
+            model=selected_model,
             messages=messages,
             response_format=pydantic_model,
             temperature=temperature,
@@ -57,22 +64,24 @@ async def call_llm_structured(
         
         return pydantic_model.model_validate(raw_parsed)
 
-    # --- First attempt ---
-    try:
-        
-        return await _attempt_request()
+    providers = [("primary", llm_client, model)]
+    if backup_llm_client is not None and backup_model:
+        providers.append(("backup", backup_llm_client, backup_model))
 
-    except Exception as e:
-        logger.warning(f"LLM structured call failed on first attempt: {e}")
+    attempts_per_provider = 2 if retry else 1
 
-        # Retry once if enabled
-        if retry:
-            logger.info("Retrying structured LLM call once...")
+    for provider_index, (provider_name, client, selected_model) in enumerate(providers):
+        for attempt in range(1, attempts_per_provider + 1):
             try:
-                return await _attempt_request()
-            except Exception as retry_error:
-                logger.error(f"Second LLM attempt also failed: {retry_error}")
-                return None
+                return await _attempt_request(client, selected_model)
+            except Exception as error:
+                logger.warning(
+                    f"{provider_name.capitalize()} LLM attempt "
+                    f"{attempt}/{attempts_per_provider} failed: {error}"
+                )
 
-        # If retry disabled
-        return None
+        if provider_index + 1 < len(providers):
+            logger.warning("Primary LLM failed; switching to the backup LLM.")
+
+    logger.error("All configured LLM providers failed.")
+    return None

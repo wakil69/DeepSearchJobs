@@ -1,11 +1,11 @@
 import "fastify";
-import type { pipeline } from "@xenova/transformers";
+import type { FeatureExtractionPipeline } from "@huggingface/transformers";
 
 declare module "fastify" {
   interface FastifyInstance {
     t: (key: string, options?: any) => string;
     db: ReturnType<typeof import("../db/drizzle/drizzle").db>;
-    embedder: Awaited<ReturnType<typeof pipeline>>;
+    embedder: FeatureExtractionPipeline;
     rabbitmq: {
       connection: Connection;
       channel: Channel;

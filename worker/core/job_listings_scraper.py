@@ -23,7 +23,12 @@ from worker.utils.llm_utils import call_llm_structured
 from worker.base_scraper import BaseScraper
 from worker.core.db_ops import DBOps
 from worker.utils.url_utils import same_domain, deduplicate_by_base_url, keep_only_roots
-from worker.dependencies import llm_client, LLM_MODEL
+from worker.dependencies import (
+    backup_llm_client,
+    llm_client,
+    LLM_BACKUP_MODEL,
+    LLM_MODEL,
+)
 from worker.utils.text_utils import get_emails, extract_structured_text, extract_visible_text
 
 class FetchJobsListingsScraper(BaseScraper):
@@ -445,6 +450,8 @@ class FetchJobsListingsScraper(BaseScraper):
             temperature=0.0,
             retry=True,
             pydantic_model=CareerPagesResponse,
+            backup_llm_client=backup_llm_client,
+            backup_model=LLM_BACKUP_MODEL,
         )
 
         # --- Handle invalid/empty response
@@ -545,6 +552,8 @@ class FetchJobsListingsScraper(BaseScraper):
                 temperature=0.0,
                 retry=True,
                 pydantic_model=IsJobListingPageResponse,
+                backup_llm_client=backup_llm_client,
+                backup_model=LLM_BACKUP_MODEL,
             )
 
             if not result_structured:

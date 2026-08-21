@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import customRequest from "../../lib/axios";
+import { getApiErrorMessage } from "../../lib/apiErrors";
 
 export interface CompanyJobStatus {
   id: number;
@@ -27,11 +28,9 @@ export default function useGetStatusProcessCompanies() {
       }
 
       return response.data;
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Error fetching company job statuses:", err);
-      throw new Error(
-        err.response?.data?.message || "Failed to fetch job statuses."
-      );
+      throw new Error(getApiErrorMessage(err, "Failed to fetch job statuses."));
     }
   };
 

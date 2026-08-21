@@ -16,7 +16,13 @@ from worker.utils.llm_utils import call_llm_structured
 from worker.core.show_more_button_detector import ShowMoreButtonDetector
 from worker.core.pagination_detector.pagination_detector import PaginationDetector
 from worker.core.post_process_jobs.post_process_jobs import PostProcessingJobs
-from worker.dependencies import llm_client, LLM_MODEL, WORKER_ID
+from worker.dependencies import (
+    backup_llm_client,
+    llm_client,
+    LLM_BACKUP_MODEL,
+    LLM_MODEL,
+    WORKER_ID,
+)
 from worker.core.db_ops import DBOps
 from worker.utils.url_utils import normalize_url
 from worker.utils.text_utils import (
@@ -180,6 +186,8 @@ class EmailJobsScraper(BaseScraper):
                 temperature=0.0,
                 retry=True,
                 pydantic_model=JobsResponse,
+                backup_llm_client=backup_llm_client,
+                backup_model=LLM_BACKUP_MODEL,
             )
 
             if result_structured is None:
@@ -373,6 +381,8 @@ class EmailJobsScraper(BaseScraper):
             temperature=0.0,
             retry=True,
             pydantic_model=JobsResponse,
+            backup_llm_client=backup_llm_client,
+            backup_model=LLM_BACKUP_MODEL,
         )
 
         if result_structured is None:

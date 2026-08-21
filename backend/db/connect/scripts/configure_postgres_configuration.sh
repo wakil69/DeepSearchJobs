@@ -1,10 +1,12 @@
 #!/bin/bash
 set -e
 
-POSTGRES_USER="admin"
-POSTGRES_DB="deepsearchjobs"
-DEBEZIUM_USER="debezium_user_play2path"
-DEBEZIUM_PASS="admin"
+: "${POSTGRES_USER:?POSTGRES_USER must be set}"
+: "${POSTGRES_DB:?POSTGRES_DB must be set}"
+: "${DEBEZIUM_USER:?DEBEZIUM_USER must be set}"
+: "${DEBEZIUM_PWD:?DEBEZIUM_PWD must be set}"
+
+DEBEZIUM_PASS="$DEBEZIUM_PWD"
 
 CONF_FILE='/var/lib/postgresql/data/postgresql.conf'
 HBA_FILE='/var/lib/postgresql/data/pg_hba.conf'

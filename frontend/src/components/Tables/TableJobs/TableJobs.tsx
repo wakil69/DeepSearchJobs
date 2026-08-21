@@ -9,9 +9,11 @@ import useGetJobsAppliedOrNotInterested from "../../../hooks/jobs/useGetJobsAppl
 import Loader from "../../Loader/Loader";
 import { useDebounce } from "use-debounce";
 import { Trans, useTranslation } from "react-i18next";
+import { useLocation } from "react-router-dom";
 
 export default function TableJobs() {
   const { t } = useTranslation();
+  const { pathname } = useLocation();
 
   const [selectedCountry, setSelectedCountry] = useState<string | undefined>(
     undefined
@@ -29,11 +31,11 @@ export default function TableJobs() {
   );
   const itemsPerPage = 10;
   const status: "applied" | "not_interested" | undefined = useMemo(() => {
-    if (location.pathname.includes("/applied-jobs")) return "applied";
-    if (location.pathname.includes("/not-interested-jobs"))
+    if (pathname.includes("/applied-jobs")) return "applied";
+    if (pathname.includes("/not-interested-jobs"))
       return "not_interested";
     return undefined;
-  }, [location.pathname]);
+  }, [pathname]);
 
   const [debouncedSearch] = useDebounce(search, 500);
 

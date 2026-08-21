@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import customRequest from "../../lib/axios";
 import { useState } from "react";
+import { getApiErrorMessage } from "../../lib/apiErrors";
 
 export interface UpdateCompanyPayload {
   id: number;
@@ -26,12 +27,13 @@ export default function useUpdateCompany() {
       }
 
       return response.data;
-    } catch (err: any) {
-      if (err.response && err.response.data && err.response.data.message) {
-        throw new Error(err.response.data.message);
-      } else {
-        throw new Error("An unexpected error occurred. Please try again.");
-      }
+    } catch (err: unknown) {
+      throw new Error(
+        getApiErrorMessage(
+          err,
+          "An unexpected error occurred. Please try again."
+        )
+      );
     }
   };
 

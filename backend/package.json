@@ -1,7 +1,8 @@
 {
   "name": "backend",
+  "private": true,
   "version": "1.0.0",
-  "description": "",
+  "description": "DeepSearchJobs API and data services",
   "main": "index.js",
   "scripts": {
     "dev": "nodemon",
@@ -9,7 +10,7 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "AGPL-3.0-only",
   "type": "commonjs",
   "dependencies": {
     "@elastic/elasticsearch": "^8.19.1",
@@ -17,11 +18,11 @@
     "@fastify/cors": "^11.1.0",
     "@fastify/multipart": "^9.3.0",
     "@fastify/redis": "^7.1.0",
-    "@xenova/transformers": "^2.17.2",
+    "@huggingface/transformers": "^4.2.0",
     "amqplib": "^0.10.9",
     "dotenv": "^17.2.3",
     "drizzle-kit": "^0.31.6",
-    "drizzle-orm": "^0.44.7",
+    "drizzle-orm": "^0.45.2",
     "exceljs": "^4.4.0",
     "fastify": "^5.6.1",
     "fastify-plugin": "^5.1.0",
@@ -36,7 +37,7 @@
   },
   "devDependencies": {
     "@fastify/swagger": "^9.5.2",
-    "@fastify/swagger-ui": "^5.2.3",
+    "@fastify/swagger-ui": "^6.1.1",
     "@types/amqplib": "^0.10.8",
     "@types/node": "^24.10.0",
     "@types/papaparse": "^5.5.0",
@@ -44,5 +45,13 @@
     "nodemon": "^3.1.10",
     "ts-node": "^10.9.2",
     "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "adm-zip": "0.6.0",
+    "brace-expansion": "1.1.18",
+    "esbuild": "0.28.2",
+    "protobufjs": "7.6.5",
+    "sharp": "0.35.3",
+    "uuid": "11.1.1"
   }
 }

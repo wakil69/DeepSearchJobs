@@ -1,6 +1,6 @@
 # Contributing to Play2Path & DeepSearchJobs
 
-Thank you for your interest in contributing to **Play2Path** and its module **DeepSearchJobs**!
+Thank you for your interest in contributing to **DeepSearchJobs**!
 We truly appreciate your time, effort, and ideas to help us improve the platform.
 
 If you have any questions, feel free to contact us at:
@@ -51,10 +51,10 @@ From the provided `.env.example` file, you must create `.env` files in the follo
 
 ### **2. Start the development environment**
 
-Once all dependencies are installed and environment files are created, simply run the following script from the **root of the project**:
+Once all dependencies are installed and environment files are created, run the following command from the **root of the project**:
 
 ```
-./launch_dev_mode.sh
+make dev
 ```
 
 This will start all required services automatically.

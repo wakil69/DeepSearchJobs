@@ -1,5 +1,5 @@
 import fp from "fastify-plugin";
-import { pipeline } from "@xenova/transformers";
+import { pipeline } from "@huggingface/transformers";
 
 export default fp(async (fastify) => {
   const embedder = await pipeline(

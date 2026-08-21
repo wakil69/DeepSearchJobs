@@ -16,7 +16,12 @@ from worker.constants.prompts import (
 from bs4 import BeautifulSoup, Tag
 from worker.utils.llm_utils import call_llm_structured
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError, Page
-from worker.dependencies import llm_client, LLM_MODEL
+from worker.dependencies import (
+    backup_llm_client,
+    llm_client,
+    LLM_BACKUP_MODEL,
+    LLM_MODEL,
+)
 from worker.utils.url_utils import share_base_and_path_level, normalize_url
 from worker.core.pagination_detector.constants import TEXT_KEYWORDS, PAGINATION_KEYWORDS
 from worker.core.page_processing.page_processing import PageProcessing
@@ -448,6 +453,8 @@ class PaginationDetector:
                             temperature=0.0,
                             retry=True,
                             pydantic_model=ContainerIdentifier,
+                            backup_llm_client=backup_llm_client,
+                            backup_model=LLM_BACKUP_MODEL,
                         )
                     )
 

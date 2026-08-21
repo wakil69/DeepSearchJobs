@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: admin
       POSTGRES_DB: deepsearchjobs
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - postgres_data_deepsearchjobs_dev:/var/lib/postgresql/data
       - ./backend/db/connect/scripts/configure_postgres_configuration.sh:/scripts/configure_postgres_configuration.sh
@@ -31,10 +31,46 @@ services:
       PGADMIN_DEFAULT_EMAIL: admin@admin.com
       PGADMIN_DEFAULT_PASSWORD: admin
     ports:
-      - "5050:80"  # open pgAdmin at http://localhost:5050
+      - "127.0.0.1:5050:80"  # open pgAdmin at http://localhost:5050
     volumes:
       - pgadmin_data_deepsearchjobs_dev:/var/lib/pgadmin
       - ./pgadmin/servers.json:/pgadmin4/servers.json
+    networks:
+      - deepsearchjobs-dev-network
+
+  # Optional local OpenAI-compatible LLM server. This service is disabled by
+  # default and requires an NVIDIA GPU available to Docker. Start it with
+  # `make vllm-up`. Use Qwen/Qwen3.5-2B below on GPUs with less VRAM.
+  vllm:
+    image: vllm/vllm-openai:v0.26.0
+    container_name: vllm-dev
+    profiles: ["local-llm"]
+    ipc: host
+    gpus: all
+    ports:
+      # Bind only to localhost; containers can still use http://vllm:8000/v1.
+      - "127.0.0.1:8000:8000"
+    environment:
+      VLLM_API_KEY: local-vllm
+    volumes:
+      - huggingface_cache_dev:/root/.cache/huggingface
+      - vllm_cache_dev:/root/.cache/vllm
+    command:
+      - --model
+      - Qwen/Qwen3.5-4B
+      - --served-model-name
+      - qwen-local
+      - --max-model-len
+      - "8192"
+      - --gpu-memory-utilization
+      - "0.85"
+      # The scraper sends text and expects short structured responses, so skip
+      # the vision encoder and disable Qwen's token-intensive thinking mode.
+      - --language-model-only
+      - --reasoning-parser
+      - qwen3
+      - --default-chat-template-kwargs
+      - '{"enable_thinking": false}'
     networks:
       - deepsearchjobs-dev-network
 
@@ -42,8 +78,8 @@ services:
     image: rabbitmq:3-management
     container_name: rabbitmq-dev
     ports:
-      - "5672:5672"
-      - "15672:15672"  # management UI at http://localhost:15672
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"  # management UI at http://localhost:15672
     environment:
       RABBITMQ_DEFAULT_USER: guest
       RABBITMQ_DEFAULT_PASS: guest
@@ -59,7 +95,7 @@ services:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.19.3
     container_name: elasticsearch-dev
     ports:
-      - "9200:9200"
+      - "127.0.0.1:9200:9200"
     environment:
       - node.name=es01
       - discovery.type=single-node
@@ -132,7 +168,7 @@ services:
       - kafka
       - elasticsearch
     ports:
-      - "8083:8083"
+      - "127.0.0.1:8083:8083"
     environment:
       BOOTSTRAP_SERVERS: kafka:29092                
       GROUP_ID: 1
@@ -161,6 +197,8 @@ volumes:
   esdata_dev:
   postgres_data_deepsearchjobs_dev:
   pgadmin_data_deepsearchjobs_dev:
+  huggingface_cache_dev:
+  vllm_cache_dev:
 
 networks:
   deepsearchjobs-dev-network:

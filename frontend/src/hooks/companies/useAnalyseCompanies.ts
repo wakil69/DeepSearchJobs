@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import customRequest from "../../lib/axios";
+import { getApiErrorMessage } from "../../lib/apiErrors";
 
 export interface AnalyseCompaniesPayload {
   ids: number[];
@@ -32,14 +33,14 @@ export default function useAnalyseCompanies(
       }
 
       return response.data;
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Error queuing analyse jobs:", err);
-
-      if (err.response?.data?.message) {
-        throw new Error(err.response.data.message);
-      } else {
-        throw new Error("An unexpected error occurred while queuing jobs.");
-      }
+      throw new Error(
+        getApiErrorMessage(
+          err,
+          "An unexpected error occurred while queuing jobs."
+        )
+      );
     }
   };
 

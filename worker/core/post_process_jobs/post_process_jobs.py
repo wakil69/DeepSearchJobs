@@ -25,7 +25,13 @@ from worker.types.worker_types import (
     JobInfosExtractionResponse,
     Job,
 )
-from worker.dependencies import llm_client, LLM_MODEL, encoder_model
+from worker.dependencies import (
+    backup_llm_client,
+    encoder_model,
+    llm_client,
+    LLM_BACKUP_MODEL,
+    LLM_MODEL,
+)
 from worker.utils.text_utils import get_emails
 from worker.core.post_process_jobs.constants import COUNTRY_REGION_DATA, BLOCKED_EXTENSIONS
 from docx import Document
@@ -357,6 +363,8 @@ class PostProcessingJobs:
             temperature=0.0,
             retry=True,
             pydantic_model=CompanyDescriptionResponse,
+            backup_llm_client=backup_llm_client,
+            backup_model=LLM_BACKUP_MODEL,
         )
 
         if not result_structured:
@@ -394,6 +402,8 @@ class PostProcessingJobs:
             temperature=0.0,
             retry=True,
             pydantic_model=JobInfosExtractionResponse,
+            backup_llm_client=backup_llm_client,
+            backup_model=LLM_BACKUP_MODEL,
         )
 
         if not result_structured:

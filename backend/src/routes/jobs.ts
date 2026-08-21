@@ -9,7 +9,7 @@ import {
 import { and, eq, ilike, inArray, sql } from "drizzle-orm";
 import { buildMust, buildQuery } from "../utilities/elasticSearchJobs";
 import clientElasticSearch from "../../db/elasticsearch/elasticsearch";
-import type { Tensor } from "@xenova/transformers";
+import type { Tensor } from "@huggingface/transformers";
 
 export async function jobsRoutes(fastify: FastifyInstance) {
   fastify.get("/", {
