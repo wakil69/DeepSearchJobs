@@ -1,0 +1,9 @@
+jobs.example.com {
+    header {
+        X-Robots-Tag "noindex, nofollow"
+        Strict-Transport-Security "max-age=86400"
+    }
+    reverse_proxy jobs-google-auth:4180 {
+        header_up -Authorization
+    }
+}
