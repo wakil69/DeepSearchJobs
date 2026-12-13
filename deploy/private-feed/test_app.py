@@ -1,4 +1,8 @@
+import threading
 import unittest
+from http.server import ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+from urllib.request import Request, urlopen
 from datetime import datetime, timezone
 from unittest.mock import patch
 import app
@@ -25,3 +29,44 @@ class FeedTests(unittest.TestCase):
             self.assertNotIn('/oauth2/sign_out', app.shell('', ''))
         with patch.object(app, 'SIGN_OUT', True):
             self.assertIn('/oauth2/sign_out', app.shell('', ''))
+
+
+class ExperienceTests(unittest.TestCase):
+    def test_provider_filter_and_scope(self):
+        params = parse_qs(urlsplit(app.search_url("AI Engineer", 2, "mid-senior")).query)
+        self.assertEqual(params, {
+            "country": ["IN"], "q": ["AI Engineer"], "page": ["2"],
+            "ai_training": ["hide"], "seniority": ["Mid-level,Senior"],
+        })
+        for level in ("", "invalid"):
+            self.assertNotIn("seniority", parse_qs(urlsplit(app.search_url("AI", 1, level)).query))
+
+    def test_only_displays_declared_levels(self):
+        listing = {"applicationLink": "https://example.com/jobs", "title": "Senior Engineer"}
+        self.assertIn("Experience not listed", app.row(listing))
+        listing["seniority"] = ["Mid-level", "Senior", "<bogus>"]
+        rendered = app.row(listing)
+        self.assertIn("Mid-level / Senior", rendered)
+        self.assertNotIn("bogus", rendered)
+
+    def test_request_renders_selection_and_filter_persists_on_next_page(self):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with patch.object(app, "search", return_value={"jobs": [], "totalCount": 25}) as search:
+                base = f"http://127.0.0.1:{server.server_port}"
+                def get(path):
+                    with urlopen(Request(base + path, headers={"Host":"127.0.0.1:8307"}), timeout=3) as response:
+                        return response.read().decode()
+                html = get("/jobs?q=AI&experience=mid")
+                search.assert_called_once_with("AI", 1, "mid")
+                self.assertIn('value="mid" selected', html)
+                self.assertIn('page=2&amp;experience=mid', html)
+                self.assertIn("No matching listings", html)
+                get("/jobs?q=AI&experience=unsafe")
+                self.assertEqual(search.call_args.args, ("AI", 1, ""))
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
