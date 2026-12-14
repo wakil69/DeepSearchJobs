@@ -125,20 +125,42 @@ def shell(q, body, experience=""):
     )
     logout = "<p><a href=\"/oauth2/sign_out?rd=/oauth2/sign_in\">Sign out</a></p>" if SIGN_OUT else ""
     matcher_url = "/match?" + urlencode({"role": q, "experience": experience})
-    matcher = (f'<p><a href="{escape(matcher_url,quote=True)}">Find a job and prepare a résumé draft</a></p>'
-               if MATCHER_LINK else "")
+    matcher = ""
+    matcher_script = ""
+    if MATCHER_LINK:
+        matcher = (
+            '<section class="resume-card" aria-labelledby="resume-card-title">'
+            '<h2 id="resume-card-title">Prepare a résumé for this search</h2>'
+            '<p>Upload a PDF with selectable text (up to 5 pages and 2 MB). '
+            'We’ll pick an open India-eligible role and prepare a draft for your review.</p>'
+            '<form id="jobs-pdf-upload" class="jobs-pdf" action="/match/start" method="post" enctype="multipart/form-data">'
+            '<input type="hidden" name="csrf" value="">'
+            f'<input type="hidden" name="role" value="{escape(q,quote=True)}">'
+            f'<input type="hidden" name="experience" value="{escape(experience,quote=True)}">'
+            '<div><label for="jobs-resume-pdf">Résumé PDF</label>'
+            '<input id="jobs-resume-pdf" type="file" name="document" accept=".pdf,application/pdf" required></div>'
+            '<button type="submit" disabled>Prepare draft</button>'
+            '</form><p id="jobs-pdf-status" role="status" aria-live="polite"></p>'
+            f'<p><a href="{escape(matcher_url,quote=True)}">Open Resume Matcher</a> to upload Word or manage your draft.</p>'
+            '</section>')
+        matcher_script = '<script src="/match/jobs-upload.js" defer></script>'
     return f'''<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">
 <title>DeepSearchJobs · Private feed mode</title>
 <style>
 *{{box-sizing:border-box}}body{{margin:0;background:#f7f6f1;color:#1f2923;font:16px/1.5 system-ui,sans-serif}}main{{max-width:820px;margin:auto;padding:32px 18px 60px}}header{{padding-bottom:16px;border-bottom:1px solid #cdd4cb}}h1{{font-size:clamp(30px,6vw,52px);letter-spacing:-.04em;margin:.12em 0}}header p{{margin:.2em 0}}.eyebrow{{font-size:.8rem;text-transform:uppercase;letter-spacing:.12em}}form{{display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,max-content) auto;gap:10px;margin:20px 0 6px;align-items:end}}form label{{display:block;font-size:.85rem;font-weight:600;margin-bottom:4px}}input,select{{width:100%;min-width:0;background:white;border:1px solid #707d72;padding:11px;font:inherit;border-radius:6px}}button{{border:0;background:#254c38;color:white;border-radius:6px;padding:11px 16px;font:inherit}}a{{color:#254c38;text-underline-offset:3px}}article{{padding:14px 0;border-bottom:1px solid #cdd4cb;display:flex;justify-content:space-between;align-items:center;gap:16px}}article h2{{font-size:1.05rem;margin:0}}article p{{margin:.12em 0;color:#45524a;font-size:.9rem}}article a{{white-space:nowrap}}nav{{display:flex;gap:16px;margin-top:18px}}.filter-note{{margin:0 0 18px;color:#45524a;font-size:.85rem}}@media(max-width:490px){{form{{grid-template-columns:minmax(0,1fr) auto}}form>div:first-child{{grid-column:1/-1}}article{{align-items:flex-start;flex-direction:column;gap:6px}}}}
-</style></head><body><main><header><p class="eyebrow">Private feed mode</p><h1>DeepSearchJobs</h1>
-<p>Remote roles explicitly open to India in the <a href="https://himalayas.app/jobs">Himalayas</a> feed. Worldwide and unlabelled roles are hidden. Confirm location and time-zone requirements with the employer before applying.</p>{matcher}{logout}</header>
+.resume-card{{margin:20px 0 24px;padding:16px 18px;border:1px solid #cdd4cb;border-radius:8px;background:#fffdf8}}
+.resume-card h2{{margin:0;font-size:1.15rem}}.resume-card p{{font-size:.92rem;margin:6px 0;color:#45524a}}
+form.jobs-pdf{{grid-template-columns:minmax(0,1fr) auto;margin:12px 0;gap:10px}}
+form.jobs-pdf>div:first-of-type{{grid-column:auto;min-width:0}}
+form.jobs-pdf button:disabled{{opacity:.55}}@media(max-width:490px){{form.jobs-pdf{{grid-template-columns:1fr}}}}
+</style>{matcher_script}</head><body><main><header><p class="eyebrow">Private feed mode</p><h1>DeepSearchJobs</h1>
+<p>Remote roles explicitly open to India in the <a href="https://himalayas.app/jobs">Himalayas</a> feed. Worldwide and unlabelled roles are hidden. Confirm location and time-zone requirements with the employer before applying.</p>{logout}</header>
 <form action="/jobs" method="get">
 <div><label for="q">Search roles</label><input id="q" name="q" value="{escape(q,quote=True)}" maxlength="80" placeholder="AI Engineer"></div>
 <div><label for="experience">Experience level</label><select id="experience" name="experience" aria-describedby="experience-note"><option value="">Any level</option>{options}</select></div><button>Search</button></form>
 <p class="filter-note" id="experience-note">Uses levels listed by Himalayas, not a minimum number of years. Choose Any level to include unlabelled jobs.</p>
-{body}</main></body></html>'''
+{matcher}{body}</main></body></html>'''
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "PrivateJobs"
@@ -153,7 +175,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+        script_policy = " script-src 'self'; connect-src 'self';" if MATCHER_LINK else ""
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline';" + script_policy + " form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Robots-Tag", "noindex, nofollow")
         self.send_header("Referrer-Policy", "no-referrer")

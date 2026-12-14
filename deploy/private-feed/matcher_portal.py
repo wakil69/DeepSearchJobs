@@ -2,6 +2,7 @@
 from email import policy
 from email.parser import BytesParser
 from html import escape
+from json import dumps
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import re
 from urllib.parse import parse_qs, urlsplit
@@ -26,6 +27,8 @@ small{color:#4c5b50}section{padding:20px;background:#fffdf8;border:1px solid #dd
 .subtle{background:transparent;color:#35543e}.titleline{margin-bottom:5px}input{max-width:100%}"""
 LIMITED = "Upload a PDF with selectable text (up to 5 pages) or a Word .docx, up to 2 MB. The draft stays in this workspace temporarily. No application is sent."
 
+
+JOBS_UPLOAD_JS = '(() => {\n  const form = document.querySelector("#jobs-pdf-upload");\n  if (!form) return;\n  const submit = form.querySelector("button[type=submit]");\n  const status = document.querySelector("#jobs-pdf-status");\n  const input = form.querySelector("input[type=file]");\n  let busy = false;\n  submit.disabled = false;\n  form.addEventListener("submit", async (event) => {\n    event.preventDefault();\n    if (busy || !form.reportValidity()) return;\n    const [file] = input.files;\n    if (!file || !/\\.pdf$/i.test(file.name) || !file.size || file.size > 2097152) {\n      status.textContent = "Choose a PDF file up to 2 MB.";\n      return;\n    }\n    busy = true;\n    submit.disabled = true;\n    status.textContent = "Starting your draft…";\n    try {\n      const response = await fetch("/match/jobs-upload-token", {\n        headers: {"Accept": "application/json"}, credentials: "same-origin",\n        cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10000)\n      });\n      if (!response.ok || !response.headers.get("Content-Type")?.startsWith("application/json")) {\n        throw new Error("Upload session unavailable");\n      }\n      const {csrf} = await response.json();\n      if (typeof csrf !== "string" || !/^[A-Za-z0-9_-]{43}=$/.test(csrf)) throw new Error("Upload session unavailable");\n      form.elements.namedItem("csrf").value = csrf;\n      HTMLFormElement.prototype.submit.call(form);\n    } catch {\n      busy = false;\n      submit.disabled = false;\n      status.textContent = "Couldn’t start the upload. Try again or open Resume Matcher below.";\n    }\n  });\n})();'.encode('utf-8')
 
 class Portal(ThreadingHTTPServer):
     daemon_threads = True
@@ -215,6 +218,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.page("Google access confirmed",
                     "<p>Your account can reach Resume Matcher. Uploads are not enabled.</p>")
             flow = self.server.workflow
+            if self.command == "GET" and not url.query:
+                if route == "/match/jobs-upload.js":
+                    return self.respond(200, JOBS_UPLOAD_JS, "text/javascript; charset=utf-8")
+                if route == "/match/jobs-upload-token":
+                    token = csrf_token(self.server.secret, self.identity.key, "/match/start", self.identity.session)
+                    return self.respond(200, dumps({"csrf": token}), "application/json")
             if self.command == "GET":
                 if route not in GET:
                     raise LookupError("Not found.")

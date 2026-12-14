@@ -77,3 +77,19 @@ class ExperienceTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
             thread.join()
+
+
+class InlinePDFTest(unittest.TestCase):
+    def test_enabled_pdf_form_preserves_filters_and_posts_to_matcher(self):
+        import app
+        from unittest.mock import patch
+        with patch.object(app,"MATCHER_LINK",True):
+            html=app.shell('AI "Platform"',"<p>Jobs here</p>","mid")
+        self.assertIn('id="jobs-pdf-upload"',html)
+        self.assertIn('action="/match/start"',html)
+        self.assertIn('name="role" value="AI &quot;Platform&quot;"',html)
+        self.assertIn('name="experience" value="mid"',html)
+        self.assertIn('accept=".pdf,application/pdf"',html)
+        self.assertIn('/match/jobs-upload.js',html)
+        with patch.object(app,"MATCHER_LINK",False):
+            self.assertNotIn('id="jobs-pdf-upload"',app.shell("Engineer","",""))
