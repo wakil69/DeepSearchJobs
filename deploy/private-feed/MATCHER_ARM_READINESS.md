@@ -98,3 +98,13 @@ Resume:
         retries=0,
     )
 ```
+
+With that compact extraction step, the actual upstream tailoring preview
+completed in **128.3 seconds** (about **171 seconds** total, excluding
+setup). Its refinement reported success, with two warnings whose contents
+were not recorded. The preview retained all seven checked facts and did not
+add either of the two absent example skills. This is a single synthetic fixture
+and not a general no-invention claim. At the end, the model held 2.525 GiB of
+its 3 GiB cap. This run did not exercise Google login, approve/export,
+storage expiry, or a second account. The live Jobs feed and auth containers
+remained up and no public routes were changed.
