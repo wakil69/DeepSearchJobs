@@ -14,6 +14,8 @@ EXPANDED = 6 * 1024 * 1024
 PER_PART = 1024 * 1024
 MAX_ENTRIES = 64
 NEEDED = {"[Content_Types].xml", "_rels/.rels", "word/document.xml"}
+THUMBNAIL = "docProps/thumbnail.jpeg"
+THUMB_REL = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail"
 VALID = re.compile(
     r"(?:\[Content_Types\]\.xml|_rels/\.rels|"
     r"docProps/(?:app|core|custom)\.xml|customXml/(?:item[1-9][0-9]*|itemProps[1-9][0-9]*)\.xml|"
@@ -51,8 +53,11 @@ def check_text_docx(raw):
             if (len(entries) != len(names) or len(entries) > MAX_ENTRIES or not NEEDED <= names
                     or sum(entry.file_size for entry in entries) > EXPANDED):
                 raise _invalid()
+            parts_for_worker = {}
+            thumbnail = THUMBNAIL in names
             for entry in entries:
-                if (not VALID.fullmatch(entry.filename) or entry.orig_filename != entry.filename
+                if ((entry.filename != THUMBNAIL and not VALID.fullmatch(entry.filename))
+                        or entry.orig_filename != entry.filename
                         or entry.compress_type not in (ZIP_STORED, ZIP_DEFLATED)
                         or entry.file_size > PER_PART or entry.flag_bits & 1):
                     raise _invalid()
@@ -60,6 +65,10 @@ def check_text_docx(raw):
                     content = member.read(PER_PART + 1)
                 if len(content) != entry.file_size or len(content) > PER_PART:
                     raise _invalid()
+                if entry.filename == THUMBNAIL:
+                    if len(content) > 65536:
+                        raise _invalid()
+                    continue
                 # Check a single Unicode decoding before parsing. Reject empty
                 # markup, DTDs and entities, including non-UTF-8 XML variants.
                 xml = content.decode("utf-8-sig")
@@ -78,7 +87,7 @@ def check_text_docx(raw):
                 if entry.filename.endswith(".rels"):
                     if root.tag != f"{{{OPC_REL}}}Relationships":
                         raise _invalid()
-                    for relation in root:
+                    for relation in list(root):
                         if relation.tag != f"{{{OPC_REL}}}Relationship" or relation.get("TargetMode") not in (None, "Internal"):
                             raise _invalid()
                         target = relation.get("Target", "")
@@ -93,7 +102,28 @@ def check_text_docx(raw):
                                 parts.pop()
                             else:
                                 parts.append(segment)
-                        if "/".join(parts) not in names:
+                        normalized = "/".join(parts)
+                        if normalized not in names:
                             raise _invalid()
+                        if normalized == THUMBNAIL:
+                            if entry.filename != "_rels/.rels" or relation.get("Type") != THUMB_REL:
+                                raise _invalid()
+                            root.remove(relation)
+                    if thumbnail and entry.filename == "_rels/.rels":
+                        content = ElementTree.tostring(root, encoding="utf-8")
+                if thumbnail:
+                    parts_for_worker[entry.filename] = content
+            if thumbnail:
+                # Some Word templates add a document thumbnail even when the
+                # actual résumé has no images. Discard it before the converter.
+                rebuilt = BytesIO()
+                with ZipFile(rebuilt, "w", ZIP_DEFLATED, compresslevel=6) as cleaned:
+                    for name, content in parts_for_worker.items():
+                        cleaned.writestr(name, content)
+                converted = rebuilt.getvalue()
+                if len(converted) > COMPRESSED:
+                    raise _invalid()
+                return converted
+            return raw
     except (BadZipFile, OSError, RuntimeError, UnicodeError, ElementTree.ParseError, EOFError):
         raise _invalid() from None

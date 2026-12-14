@@ -72,7 +72,7 @@ class MatcherWorkflow:
         return draft
 
     def submit(self, identity, document, listing):
-        check_text_docx(document)
+        document = check_text_docx(document)
         if identity.slot not in SLOTS:
             raise PermissionError("Matcher access denied")
         with self.lock:

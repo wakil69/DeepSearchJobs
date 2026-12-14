@@ -30,22 +30,12 @@ class TestGuard(unittest.TestCase):
         doc.add_paragraph("A fictional backend engineer.")
         result = BytesIO()
         doc.save(result)
-        # python-docx adds docProps/thumbnail.jpeg to its default template.
-        # Omit the optional thumbnail relationship and asset in a text-only file.
-        clean = BytesIO()
-        with ZipFile(result) as source, ZipFile(clean, "w", ZIP_DEFLATED) as dest:
-            for name in source.namelist():
-                if name != "docProps/thumbnail.jpeg":
-                    data = source.read(name)
-                    if name == "_rels/.rels":
-                        from xml.etree import ElementTree as ET
-                        root = ET.fromstring(data)
-                        for rel in list(root):
-                            if rel.get("Target") == "docProps/thumbnail.jpeg":
-                                root.remove(rel)
-                        data = ET.tostring(root)
-                    dest.writestr(name, data)
-        check_text_docx(clean.getvalue())
+        stripped = check_text_docx(result.getvalue())
+        with ZipFile(BytesIO(stripped)) as cleared:
+            self.assertNotIn("docProps/thumbnail.jpeg", cleared.namelist())
+            self.assertNotIn(b"docProps/thumbnail.jpeg", cleared.read("_rels/.rels"))
+        self.assertEqual(check_text_docx(stripped), stripped)
+        self.assertIn("fictional backend engineer", Document(BytesIO(stripped)).paragraphs[0].text)
 
     def test_reject_non_docx_and_unapproved_parts(self):
         for raw in (b"%PDF-1.7", b"PK\x03\x04", package({"word/vbaProject.bin": b"example"}),

@@ -138,3 +138,13 @@ the separately stored résumé data.
   the actual model, then verify current Google token forwarding, refresh and
   rollback behind Jobs with an authorized sign-in. The stand-in identities in
   `smoke_matcher_release.py` are for a disposable internal test only.
+
+The optional activation overlay is an example, not a deployed configuration.
+It routes only `/match` and `/match/` to the private gateway using the existing
+Google proxy. The public edge must strip client-supplied Authorization, and
+the proxy must not accept an inbound token as a login substitute. The gateway
+still independently verifies Google's ID token with the dedicated audience.
+Keeping the base Compose configuration unmodified permits rollback by
+restoring the previous feed/auth images and running the base configuration
+for only those two services. Recheck the live signed-out 403, signed-in feed,
+refresh, and internal route behavior before permitting uploads.

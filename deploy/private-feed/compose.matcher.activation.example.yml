@@ -1,0 +1,33 @@
+# Activation overlay. Do NOT apply to a live project without complete staged
+# Google sign-in, privacy checks and a tested rollback. Existing OAuth secrets,
+# callback, allowlist, Caddy URL and cookie name remain unchanged.
+services:
+  feed:
+    environment:
+      JOBS_ENABLE_MATCHER_LINK: "true"
+  auth:
+    command:
+      - --provider=google
+      - --scope=openid email
+      - --http-address=0.0.0.0:4180
+      - --upstream=http://feed:8307
+      - --upstream=http://matcher-gateway:8308/match
+      - --upstream=http://matcher-gateway:8308/match/
+      - --authenticated-emails-file=/run/owner/allowed-emails
+      - --reverse-proxy=true
+      - --code-challenge-method=S256
+      - --pass-host-header=false
+      - --pass-basic-auth=false
+      - --pass-user-headers=false
+      - --pass-access-token=false
+      - --pass-authorization-header=true
+      - --cookie-name=__Host-dsj_session
+      - --cookie-secure=true
+      - --cookie-httponly=true
+      - --cookie-samesite=lax
+      - --cookie-expire=8h
+      - --cookie-refresh=45m
+      - --skip-provider-button=false
+      - --request-logging=false
+    networks:
+      matcher-ingress: {}
