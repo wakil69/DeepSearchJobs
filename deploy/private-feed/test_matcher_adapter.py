@@ -44,6 +44,11 @@ class EngineHarness:
                 if self.route.endswith("/improve/preview"):
                     assert json.loads(self.body)["resume_id"] in records
                     return Response(200, b'{"data":{"resume_preview":{}}}')
+                if self.route.endswith("/improve/confirm"):
+                    sent = json.loads(self.body)
+                    assert sent["resume_id"] in records
+                    assert isinstance(sent["improvements"], list)
+                    return Response(200, json.dumps({"data": {"resume_id": FIRST}}).encode())
                 if self.route.endswith("/resumes/upload"):
                     assert b'filename="resume.pdf"' in self.body and b"%PDF-1.4" in self.body
                     return Response(200, b'{"processing_status":"ready"}')
@@ -98,6 +103,13 @@ class AdapterTests(unittest.TestCase):
                          [("matcher-one", "POST", "/api/v1/resumes/upload"),
                           ("matcher-one", "POST", "/api/v1/jobs/upload"),
                           ("matcher-one", "POST", "/api/v1/resumes/improve/preview")])
+
+    def test_confirm_includes_the_required_upstream_suggestions_field(self):
+        engine = EngineHarness()
+        one = ResumeMatcher("matcher-one", connect=engine.connect)
+        self.assertEqual(one.confirm(FIRST, JD, {"summary": "Reviewed"})["data"]["resume_id"], FIRST)
+        sent = json.loads(engine.calls[-1][3])
+        self.assertEqual(sent["improvements"], [])
 
     def test_form_token_is_bound_to_account_operation_and_session(self):
         secret = b"x" * 32

@@ -134,12 +134,17 @@ class ResumeMatcher:
         }).encode(), timeout=245)
         return job_id, response
 
-    def confirm(self, resume_id, job_id, reviewed):
+    def confirm(self, resume_id, job_id, reviewed, *, improvements=None):
         require_id(resume_id)
         require_id(job_id)
         if not isinstance(reviewed, dict):
             raise MatcherUnavailable("No reviewed draft provided")
-        payload = json.dumps({"resume_id": resume_id, "job_id": job_id, "improved_data": reviewed}).encode()
+        if improvements is None:
+            improvements = []
+        if not isinstance(improvements, list) or len(improvements) > 100:
+            raise MatcherUnavailable("Invalid reviewed suggestions")
+        payload = json.dumps({"resume_id": resume_id, "job_id": job_id, "improved_data": reviewed,
+                              "improvements": improvements}).encode()
         if len(payload) > 256000:
             raise MatcherUnavailable("Reviewed draft is too large")
         return self._request("POST", "/resumes/improve/confirm", payload, timeout=245)
@@ -147,6 +152,20 @@ class ResumeMatcher:
     def download(self, resume_id):
         return self._request("GET", "/resumes/" + require_id(resume_id) + "/pdf",
                              expected="application/pdf", timeout=90)
+
+    def download_reviewed(self, resume_id, parent_id):
+        from matcher_export import resume_pdf
+
+        require_id(resume_id)
+        require_id(parent_id)
+        entry = self.original(resume_id).get("data")
+        if (not isinstance(entry, dict) or entry.get("resume_id") != resume_id
+                or entry.get("parent_id") != parent_id or resume_id == parent_id):
+            raise MatcherUnavailable("No approved tailored resume found")
+        try:
+            return resume_pdf(entry.get("processed_resume"))
+        except ValueError as exc:
+            raise MatcherUnavailable(str(exc)) from None
 
     def original(self, resume_id):
         return self._request("GET", "/resumes?" + urlencode({"resume_id": require_id(resume_id)}))
