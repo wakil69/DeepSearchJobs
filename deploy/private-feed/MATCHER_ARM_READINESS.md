@@ -30,3 +30,24 @@ Use a separately pinned backend-only ARM image and audit its **entire resolved l
 ## Next rollout gate
 
 Run one CPU-capped disposable Linux/ARM stage using verified source and blobs, no external egress during inference, no shared tenant data volume, and synthetic profiles only. Check representative multi-page resume and long job inputs, explicit evidence, no invented skills/numbers/dates, printable PDF, time cap, peak process memory, search latency, and container health. Do not route users until the real trusted Google issuer+subject gateway, account isolation, bounded uploads/retention, and signed-in cross-account tests pass. Preserve the existing Jobs auth and India-filter deployment for rollback.
+
+## Actual upstream parsing and extraction on Mac: basic fixture passed
+
+A second private run used the exact upstream Python parser and keyword extractor
+from 943aaf9, with the reviewed local-only Matcher model client replacing the
+stock LiteLLM module for this process. Only that client's endpoint was overridden
+in memory to a fixed ephemeral loopback port. No production code was modified.
+Upstream ResumeData validation passed for the one-page fictional resume and
+retained its name, employer, role, education, and all three tested technologies.
+One full parser request took **59.22s**; the following keyword extraction took
+**8.20s** and retained the same three technologies. The 8,192-context CPU runtime
+reported 1,505,230,847 bytes used by the loaded model, zero VRAM. These are Mac
+results only. They exclude tailor generation, confirmed export and the VPS
+queue, and do not establish that extra invented facts are prevented.
+
+`benchmark_matcher_parser.py <native-benchmark-folder> <pinned-upstream/apps/backend> <reviewed-local-only-llm.py>`
+reruns this check against the temporary CLI/model manifest created by the first
+benchmark. It uses only synthetic input and the pinned upstream virtualenv. If
+using the tested model, make these operations background jobs rather than
+blocking the web request. Keep one in-flight inference on the VPS until its
+specific resource/latency measurements justify a higher limit.
