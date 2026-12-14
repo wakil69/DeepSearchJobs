@@ -3,6 +3,7 @@
 # callback, allowlist, Caddy URL and cookie name remain unchanged.
 services:
   feed:
+    image: ${MATCHER_FEED_IMAGE:-deepsearchjobs-fork-feed:local}
     environment:
       JOBS_ENABLE_MATCHER_LINK: "${JOBS_ENABLE_MATCHER_LINK:-false}"
   auth:
