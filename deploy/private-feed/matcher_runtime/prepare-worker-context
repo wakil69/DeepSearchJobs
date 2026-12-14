@@ -1,0 +1,19 @@
+#!/bin/sh
+# Produce a clean build context; never copy local resume files or credentials.
+set -eu
+[ "$#" -eq 2 ] || { echo "usage: prepare-worker-context UPSTREAM_REPO EMPTY_OUTPUT_DIR" >&2; exit 2; }
+repo=$1
+out=$2
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+[ ! -e "$out" ] || { echo "Output must not already exist" >&2; exit 2; }
+commit=943aaf94f5a8e8ec32e8c33cb2905f438920d1b5
+git -C "$repo" cat-file -e "$commit^{commit}"
+mkdir -m 700 "$out"
+git -C "$repo" archive "$commit" apps/backend/app LICENSE > "$out/source.tar"
+tar -xf "$out/source.tar" -C "$out"
+rm "$out/source.tar"
+mv "$out/apps/backend/app" "$out/app"
+rmdir "$out/apps/backend" "$out/apps"
+cp "$here/llm.py" "$out/app/llm.py"
+cp "$here/main_private.py" "$out/app/main.py"
+cp "$here/Dockerfile" "$here/requirements-aarch64.txt" "$out/"
