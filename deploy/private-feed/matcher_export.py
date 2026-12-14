@@ -2,12 +2,14 @@
 from textwrap import wrap
 import json
 import unicodedata
+from matcher_pdf_sections import source_pdf_sections
 
 
 def resume_pdf(doc):
     if not isinstance(doc, dict) or len(json.dumps(doc)) > 128000:
         raise ValueError("Resume export is too large or malformed")
-    if doc.get("customSections"):
+    pdf_sections = source_pdf_sections(doc)
+    if doc.get("customSections") and not pdf_sections:
         raise ValueError("This layout does not export custom section types yet")
 
     story = []
@@ -78,6 +80,11 @@ def resume_pdf(doc):
             if values:
                 add(title, "heading")
                 add(values)
+    if pdf_sections:
+        for title, lines in pdf_sections:
+            add(title, 'heading')
+            for line in lines:
+                add(line)
     return _pdf(story)
 
 

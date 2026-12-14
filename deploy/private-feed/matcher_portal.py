@@ -7,6 +7,7 @@ import re
 from urllib.parse import parse_qs, urlsplit
 
 from matcher_adapter import csrf_token, verify_csrf
+from matcher_pdf_sections import source_pdf_sections
 from app import EXPERIENCE
 from matcher_listings import PATH, RoleSearch
 from matcher_queue import QueueFull
@@ -188,10 +189,12 @@ class Handler(BaseHTTPRequestHandler):
             values = review.get("additional", {}).get(key) or []
             if values:
                 sections.append(f"<h3>{label}</h3><p>" + ", ".join(escape(x) for x in values if isinstance(x,str)) + "</p>")
+        pdf_sections = source_pdf_sections(review)
+        if pdf_sections:
+            for title, lines in pdf_sections:
+                sections.append(f"<h3>{escape(title)}</h3>" + "".join(f"<p>{escape(line)}</p>" for line in lines))
         sections.append("</section>")
-        # Unsupported sections cannot be approved until the review/export
-        # can present them and is proven not to drop content.
-        if review.get("customSections"):
+        if review.get("customSections") and not pdf_sections:
             return self.page("This draft needs manual review",summary + "".join(sections) +
                 "<p>This version cannot export custom sections.</p>" + erase)
         return self.page("Review your tailored draft", summary +

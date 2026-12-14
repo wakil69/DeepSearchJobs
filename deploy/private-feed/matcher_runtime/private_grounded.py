@@ -55,3 +55,31 @@ def grounded_order(original, source, job):
     if isinstance(extras.get("technicalSkills"), list):
         extras["technicalSkills"] = sorted(extras["technicalSkills"], key=score, reverse=True)
     return result
+
+
+def pdf_text_snapshot(source, job=""):
+    """Store and rank only literal extracted PDF lines, without a model call."""
+    if not isinstance(source, str) or not source.strip() or len(source) > 9000:
+        raise ValueError("Extracted source unavailable")
+    lines = [line.strip() for line in source.splitlines() if line.strip()]
+    if not 1 <= len(lines) <= 350:
+        raise ValueError("Unsupported PDF layout")
+    name = lines[0]
+    if not (2 <= len(name.split()) <= 7 and len(name) <= 100
+            and all(c.isalpha() or c in " .'-’" for c in name)
+            and not set(words(name)).intersection({"résumé","resume","curriculum","vitae","experience","summary","profile","engineer"})):
+        name = "Résumé"
+    sections = {"pdf_source":{"sectionType":"text","text":"\n".join(lines)}}
+    relevant = set(words(job)) - COMMON
+    # Jobs only influence the ranking. Every displayed line remains identical
+    # to a line already in the source, and the unabridged source stays below.
+    candidates = []
+    for line in lines[1:]:
+        if not 18 <= len(line) <= 220 or line in candidates:
+            continue
+        if set(words(line)) & relevant:
+            candidates.append(line)
+    highlights = sorted(candidates, key=lambda line:len(set(words(line)) & relevant), reverse=True)[:4]
+    if highlights:
+        sections["pdf_matches"] = {"sectionType":"text","text":"\n".join(highlights)}
+    return {"personalInfo":{"name":name},"customSections":sections}

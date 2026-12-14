@@ -2,6 +2,7 @@
 import asyncio
 from uuid import uuid4
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 
 from fastapi import APIRouter, FastAPI, HTTPException
 from starlette.responses import JSONResponse
@@ -9,15 +10,35 @@ from app.database import db
 from app.routers.jobs import router as jobs
 from app.routers import resumes as resume_routes
 from app.services.private_pdf import PDFRejected, extract_in_subprocess
-from app.services.private_grounded import grounded_order
+from app.services.private_grounded import pdf_text_snapshot
 from app.schemas.models import ResumeData, ImproveResumeData, ImproveResumeResponse
 
 resumes = resume_routes.router
 original_parse_document = resume_routes.parse_document
+original_structure_document = resume_routes.parse_resume_to_json
+original_auxiliary = resume_routes._generate_auxiliary_messages
+pdf_request = ContextVar("private_pdf_request", default=False)
+
+
+async def structure_private_document(text):
+    if pdf_request.get():
+        return ResumeData.model_validate(pdf_text_snapshot(text)).model_dump()
+    return await original_structure_document(text)
+
+
+async def private_auxiliary(improved_data, *args, **kwargs):
+    if "pdf_source" in improved_data.get("customSections", {}):
+        return None, None, None, []
+    return await original_auxiliary(improved_data, *args, **kwargs)
+
+
+resume_routes.parse_resume_to_json = structure_private_document
+resume_routes._generate_auxiliary_messages = private_auxiliary
 
 
 async def bounded_document_parse(content, filename):
-    if filename.casefold().endswith('.pdf'):
+    pdf_request.set(filename.casefold().endswith(".pdf"))
+    if pdf_request.get():
         try:
             return await extract_in_subprocess(content)
         except (PDFRejected, OSError, TimeoutError):
@@ -37,7 +58,7 @@ async def pdf_source_only_preview(*, request, resume, job, language, prompt_id):
     try:
         if job.get("resume_id") != request.resume_id:
             raise ValueError("Job is not linked to this resume")
-        selected = grounded_order(resume.get("processed_data"), resume.get("original_markdown"), job["content"])
+        selected = pdf_text_snapshot(resume.get("original_markdown"), job["content"])
         reviewed = ResumeData.model_validate(selected)
     except (ValueError, KeyError, AttributeError):
         raise HTTPException(status_code=422, detail="Source wording could not be verified.") from None
