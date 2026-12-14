@@ -39,16 +39,17 @@ services:
     pids_limit: 128
     environment:
       HOME: /model
-      OLLAMA_MODELS: /model/models
+      OLLAMA_MODELS: /model-store
+      OLLAMA_KEEP_ALIVE: "30s"
       OLLAMA_HOST: "0.0.0.0:11434"
       OLLAMA_NO_CLOUD: "1"
       OLLAMA_NUM_PARALLEL: "1"
       OLLAMA_MAX_LOADED_MODELS: "1"
     tmpfs:
-      - /model:size=1900m,uid=65532,gid=65532,mode=0700
+      - /model:size=32m,uid=65532,gid=65532,mode=0700
       - /tmp:size=256m,mode=1777
     volumes:
-      - ${MATCHER_MODEL_FOLDER:?Provide the checksum-verified model directory}:/model-input:ro
+      - ${MATCHER_MODEL_FOLDER:?Provide the checksum-verified model directory}/ollama-store:/model-store:ro
     entrypoint:
       - /bin/sh
       - -ec
@@ -61,7 +62,7 @@ services:
           OLLAMA_HOST=127.0.0.1:11434 ollama list >/dev/null 2>&1 && break
           sleep 1
         done
-        OLLAMA_HOST=127.0.0.1:11434 ollama create rm-qwen-probe -f /model-input/Modelfile >/dev/null 2>&1
+        OLLAMA_HOST=127.0.0.1:11434 ollama show rm-qwen-probe >/dev/null 2>&1
         wait "$$runner"
     healthcheck:
       test: ["CMD-SHELL","OLLAMA_HOST=127.0.0.1:11434 ollama list | grep -q rm-qwen-probe"]
