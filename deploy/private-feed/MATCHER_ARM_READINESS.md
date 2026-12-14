@@ -108,3 +108,17 @@ and not a general no-invention claim. At the end, the model held 2.525 GiB of
 its 3 GiB cap. This run did not exercise Google login, approve/export,
 storage expiry, or a second account. The live Jobs feed and auth containers
 remained up and no public routes were changed.
+
+## Automatic draft release rehearsal
+
+The Linux ARM gateway and worker images built from `ba718cc` with pinned
+dependencies. An internal rehearsal used two workers on separate networks,
+a single capped local model, separate temporary storage, and a signed-in UI
+with fictional identities. Both accounts completed an automatic preview
+without opening a listing, and the routes denied cross-account access.
+Approval did not finish under the first gateway image, so that image is not
+release-ready. Upstream's fetch path can normalize display metadata; the
+candidate now checks the saved raw JSON from the worker against the approved
+server-held snapshot and still requires the same parent and saved resume ID.
+The updated check passed the exact local worker contract with a seeded preview;
+the follow-up rehearsal uses the real model. No live service was changed.
