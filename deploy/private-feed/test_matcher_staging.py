@@ -1,3 +1,4 @@
+from contextlib import closing
 """End-to-end HTTP tests with mocked Google and two distinct Matcher services."""
 from contextlib import ExitStack, contextmanager
 from http.client import HTTPConnection
@@ -40,7 +41,7 @@ class MockMatcher(BaseHTTPRequestHandler):
     def do_POST(self):
         raw = self.rfile.read(int(self.headers["Content-Length"]))
         ident = str(uuid4())
-        with self.db() as db:
+        with closing(self.db()) as db, db:
             if self.path == "/api/v1/resumes/upload":
                 if b"%PDF-" not in raw:
                     return self.reply({}, 422)
@@ -66,7 +67,7 @@ class MockMatcher(BaseHTTPRequestHandler):
 
     def do_GET(self):
         match = re.fullmatch(r"/api/v1/resumes/([a-f0-9-]+)/pdf", self.path)
-        with self.db() as db:
+        with closing(self.db()) as db, db:
             row = db.execute("select label from resumes where id=?", (match[1],)).fetchone() if match else None
             if row:
                 return self.reply(("%PDF-1.4 " + row[0]).encode(), mime="application/pdf")
@@ -74,7 +75,7 @@ class MockMatcher(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         match = re.fullmatch(r"/api/v1/resumes/([a-f0-9-]+)", self.path)
-        with self.db() as db:
+        with closing(self.db()) as db, db:
             if match and db.execute("delete from resumes where id=?", (match[1],)).rowcount:
                 return self.reply({"deleted": True})
         self.reply({}, 404)
@@ -100,7 +101,7 @@ class StagingTests(unittest.TestCase):
         self.mockers = {}
         for slot, label in [("matcher-one", "Fixture Alpha"), ("matcher-two", "Fixture Beta")]:
             path = work / (slot + ".sqlite")
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db, db:
                 db.execute("create table resumes (id primary key, label)")
                 db.execute("create table jobs (id primary key, source)")
             engine = ThreadingHTTPServer(("127.0.0.1", 0), MockMatcher)
@@ -181,7 +182,7 @@ class StagingTests(unittest.TestCase):
             self.assertEqual(self.request(me, "POST", "/match/delete", {"draft": own, "csrf": forms["delete"]})[0], 200)
             self.assertEqual(self.request(me, "GET", "/match/pdf?draft=" + own)[0], 404)
         for service in self.mockers.values():
-            with sqlite3.connect(service.db_path) as db:
+            with closing(sqlite3.connect(service.db_path)) as db, db:
                 self.assertEqual(db.execute("select count(*) from resumes").fetchone(), (0,))
 
     def test_duplicate_verified_identity_header_is_rejected(self):

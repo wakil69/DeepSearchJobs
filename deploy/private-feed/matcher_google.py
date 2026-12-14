@@ -6,6 +6,7 @@ remove that header at the public edge before forwarding to the proxy. Do not
 expose the gateway directly. The verified email authorizes initial enrollment;
 only its pinned Google subject and the configured slot can access stored data.
 """
+from contextlib import closing
 from dataclasses import dataclass
 import hashlib
 import hmac
@@ -55,7 +56,7 @@ class GoogleBoundary:
                 raise ValueError("Enrollment database is not private")
         finally:
             os.close(fd)
-        with sqlite3.connect(self.pins, timeout=3) as db:
+        with closing(sqlite3.connect(self.pins, timeout=3)) as db, db:
             db.execute("CREATE TABLE IF NOT EXISTS google_pins "
                        "(slot TEXT PRIMARY KEY, subject TEXT UNIQUE NOT NULL)")
 
@@ -88,7 +89,7 @@ class GoogleBoundary:
         if not EMAIL.fullmatch(email) or email not in self.allowed:
             raise PermissionError("Resume access denied")
         slot, subject = self.allowed[email], claims["sub"]
-        with sqlite3.connect(self.pins, timeout=3) as db:
+        with closing(sqlite3.connect(self.pins, timeout=3)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             pin = db.execute("SELECT subject FROM google_pins WHERE slot=?", (slot,)).fetchone()
             if pin is not None and pin[0] != subject:
