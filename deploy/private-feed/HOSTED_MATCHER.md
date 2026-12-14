@@ -36,3 +36,29 @@ Before enabling any route:
   read, preview, confirmation, export, and deletion with guessed/reused IDs.
   Verify Google authorization persists and old anonymous/unsupported behavior
   remains private. Keep employer submission manual.
+
+## Synthetic acceptance stage
+
+Run `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest test_matcher_staging -v` from this directory.
+All listeners bind to localhost and are started and stopped by the test.
+The fixture UI previews only a fake document, lists and reopens owned drafts,
+confirms a draft, returns fake PDF bytes and deletes synthetic resume records.
+Two mock Matcher HTTP services use separate temporary SQLite files. These
+are not production containers, and PDF bytes prove request routing only.
+
+The gateway adapter requires a timestamped, request-bound signature from a
+trusted ingress and rejects absent, forged, ambiguous and expired identity
+headers. In the harness the mock ingress resolves its own test session and
+signs a canonical Google `issuer + sub`. Email and request-supplied slots are
+not identity. In production validate the real OIDC issuer, audience, expiry
+and signature before creating the session and signed identity. Do not
+treat the loopback fixture signer or current downstream email allowlist as
+verification of a real Google subject. See Google's OIDC definition:
+https://developers.google.com/identity/openid-connect/openid-connect
+
+Still required before production: the real trusted OAuth ingress, isolated
+upstream ARM containers, local inference benchmark, legitimate upload/preview
+and actual PDF render, and persistent account data quotas/deletion. Upstream's
+job-description router has no delete endpoint; the mock resume deletion is not
+a production data-erasure guarantee. Profile recovery, complete data deletion
+and the hosted UX are not claimed by this harness.
