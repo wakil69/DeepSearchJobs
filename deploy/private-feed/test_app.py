@@ -15,15 +15,22 @@ class FeedTests(unittest.TestCase):
             self.assertEqual(app.safe_link(url), '')
     def test_escapes_feed_and_query(self):
         result = app.row({'applicationLink':'https://example.com/jobs',
-                          'title':'<script>alert(1)</script>'})
+                          'locationRestrictions':['India'], 'title':'<script>alert(1)</script>'})
         self.assertIn('&lt;script&gt;', result)
         self.assertNotIn('<script>', result)
         self.assertIn('noopener noreferrer', result)
         self.assertIn('&quot; autofocus', app.shell('" autofocus', ''))
     def test_ignores_expired_listing(self):
         now = datetime.now(timezone.utc).timestamp()
-        self.assertEqual(app.row({'expiryDate': now - 120,
+        self.assertEqual(app.row({'expiryDate': now - 120, 'locationRestrictions':['India'],
                                   'applicationLink':'https://example.com/jobs'}), '')
+    def test_requires_explicit_india_eligibility(self):
+        listing = {"applicationLink": "https://example.com/jobs", "title": "Eligible listing"}
+        for tags in (None, [], ["Worldwide"], ["Asia"], ["Indonesia"], "India"):
+            self.assertEqual(app.row({**listing, "locationRestrictions": tags}), "")
+        for tags in (["India"], ["Argentina", "India"], [" in "], ["IND"]):
+            self.assertIn("Eligible listing", app.row({**listing, "locationRestrictions": tags}))
+
     def test_sign_out_only_in_google_mode(self):
         with patch.object(app, 'SIGN_OUT', False):
             self.assertNotIn('/oauth2/sign_out', app.shell('', ''))
@@ -35,14 +42,14 @@ class ExperienceTests(unittest.TestCase):
     def test_provider_filter_and_scope(self):
         params = parse_qs(urlsplit(app.search_url("AI Engineer", 2, "mid-senior")).query)
         self.assertEqual(params, {
-            "country": ["IN"], "q": ["AI Engineer"], "page": ["2"],
+            "country": ["IN"], "exclude_worldwide": ["true"], "q": ["AI Engineer"], "page": ["2"],
             "ai_training": ["hide"], "seniority": ["Mid-level,Senior"],
         })
         for level in ("", "invalid"):
             self.assertNotIn("seniority", parse_qs(urlsplit(app.search_url("AI", 1, level)).query))
 
     def test_only_displays_declared_levels(self):
-        listing = {"applicationLink": "https://example.com/jobs", "title": "Senior Engineer"}
+        listing = {"applicationLink": "https://example.com/jobs", "title": "Senior Engineer", "locationRestrictions": ["India"]}
         self.assertIn("Experience not listed", app.row(listing))
         listing["seniority"] = ["Mid-level", "Senior", "<bogus>"]
         rendered = app.row(listing)
