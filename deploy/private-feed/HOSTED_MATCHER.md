@@ -102,3 +102,17 @@ network, constrain file parsing, implement complete deletion and bounded
 retention, and verify real model quality and latency (one at a time), the full
 two-account HTTP workflow, auth refresh, backups, and rollback in private
 staging. No real resume or private OAuth credentials were used in these tests.
+
+## Local gateway components (December 14)
+
+The text-only DOCX admission check rejects unsupported archive parts,
+external relationships, and files beyond the compressed and expanded
+limits. It still needs to be called at the upload route before the isolated
+parser. It is deliberately not a general DOCX/PDF scanner.
+
+The queue persists only opaque operation references and verified account
+keys. It accepts one active request per account and leases one operation at
+a time across both accounts. A running lease does not expire into another
+inference job; only a supervisor that has stopped the old inference can
+mark it interrupted. This does not implement a service runner or expiry of
+the separately stored résumé data.
