@@ -1,0 +1,32 @@
+# Matcher ARM deployment readiness (2026-12-14)
+
+**Do not deploy the stock upstream checkout as-is.** Production Jobs was unchanged by this check, and no real resume data, provider API, or paid inference was used.
+
+## Native ARM benchmark: pass, small fixture only
+
+On Mac ARM64, portable Ollama macOS v0.40.22 plus Qwen2.5-1.5B-Instruct Q4_K_M ran locally with one thread, 2,048 token context, no GPU allocation and no cloud. Both calls returned the three expected synthetic job keywords (Python, PostgreSQL, pytest) as JSON without extras. Cold 5.09 seconds and warm 1.29 seconds for 27 output tokens (~21.47 and 21.82 tokens/s). Ollama reported a 1,243,590,163-byte loaded model; this is not total process RSS. The background native process was stopped afterward.
+
+- [Official Ollama archive](https://github.com/ollama/ollama/releases/download/v0.40.22/ollama-darwin.tgz): SHA-256 52d17a0e4611b998c30aab437361a93503e0a9d0c9dc89e8f7eec21794aaa042; verified archive hash and executable code signature.
+- [Official Qwen release](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/tree/91cad51170dc346986eccefdc2dd33a9da36ead9): model filename qwen2.5-1.5b-instruct-q4_k_m.gguf; SHA-256 6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e; verified against LFS metadata.
+- To rerun locally with verified copies, put the model at qwen.gguf in a temporary directory, extract the CLI package to a distinct temporary directory, then call `python3 benchmark_matcher_native.py <model-folder> <path-to-ollama>`. Remove both temporary directories after use.
+
+This does not predict VPS speed or prove correct schema extraction, truthful tailoring, or validation on longer job descriptions. It does not invoke the upstream Matcher.
+
+## ARM Docker and dependency gates
+
+Native Linux/ARM Docker is available on Mac. Build of the clean stock upstream archive at 943aaf94f5a8e8ec32e8c33cb2905f438920d1b5 started from ARM images. It stopped in apt and npm ci when Docker VM storage was full. Ollama Docker image pull ended with the same ENOSPC condition. Mac host disk still had about 139 GiB free; this is a Docker VM storage problem, not an ARM compatibility finding. Only the task's disposable builder and temporary runtime/model artifacts were cleaned; no existing storage or containers were removed. The current VPS has two CPUs, about 7.9 GiB of memory available at preflight, and no swap.
+
+The stock frontend production lock reported 1 critical, 10 high and 1 moderate advisory through npm audit, including Next 16.2.3. A separate direct dependency OSV check on the stock backend identified the following (some IDs refer to proxy-only surfaces and are not proven directly reachable in Matcher):
+
+| Dependency | Stock | Proposed exact pin check |
+| --- | --- | --- |
+| python-multipart | 0.0.22 | 0.0.31 no direct OSV hits at check (GHSA-5rvq-cxj2-64vf, GHSA-6jv3-5f52-599m, GHSA-mj87-hwqh-73pj, GHSA-pp6c-gr5w-3c5g, GHSA-v9pg-7xvm-68hf, GHSA-vffw-93wf-4j4q) |
+| pydantic-settings | 2.12.0 | 2.14.2 no direct OSV hits at check (GHSA-4xgf-cpjx-pc3j) |
+| python-dotenv | 1.2.1 | 1.2.2 no direct OSV hits at check (GHSA-mf9w-mj56-hr94) |
+| LiteLLM | 1.83.0 | 1.96.2 still flagged GHSA-7hp6-4w63-5g45. Prefer a minimal, isolated local model client; do not assume an upgrade has no risk. |
+
+Use a separately pinned backend-only ARM image and audit its **entire resolved lock**, including document parsers and native libraries; the direct-package recheck is not a complete audit. The stock PDF route also depended on a Next print page and Chromium; use a verified frontend-free export instead or separately audit and isolate the rendering stack.
+
+## Next rollout gate
+
+Run one CPU-capped disposable Linux/ARM stage using verified source and blobs, no external egress during inference, no shared tenant data volume, and synthetic profiles only. Check representative multi-page resume and long job inputs, explicit evidence, no invented skills/numbers/dates, printable PDF, time cap, peak process memory, search latency, and container health. Do not route users until the real trusted Google issuer+subject gateway, account isolation, bounded uploads/retention, and signed-in cross-account tests pass. Preserve the existing Jobs auth and India-filter deployment for rollback.
