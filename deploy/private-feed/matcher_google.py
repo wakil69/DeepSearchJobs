@@ -79,8 +79,8 @@ class GoogleBoundary:
                 or claims.get("azp", self.audience) != self.audience
                 or claims.get("email_verified") is not True
                 or type(claims.get("iat")) is not int or type(claims.get("exp")) is not int
-                or not claims["iat"] <= now + 30 < claims["exp"] + 30
-                or claims["exp"] - claims["iat"] > 7200
+                or claims["iat"] > now + 30 or claims["exp"] <= now
+                or not 0 < claims["exp"] - claims["iat"] <= 7200
                 or not isinstance(claims.get("sub"), str) or not SUBJECT.fullmatch(claims["sub"])
                 or not isinstance(claims.get("email"), str)):
             raise PermissionError("Resume access denied")
