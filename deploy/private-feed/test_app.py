@@ -26,10 +26,10 @@ class FeedTests(unittest.TestCase):
                                   'applicationLink':'https://example.com/jobs'}), '')
     def test_requires_explicit_india_eligibility(self):
         listing = {"applicationLink": "https://example.com/jobs", "title": "Eligible listing"}
-        for tags in (None, [], ["Worldwide"], ["Asia"], ["Indonesia"], "India"):
+        for tags in (None, [], ["Worldwide"], ["India", "Worldwide"], ["Asia"], ["Indonesia"], "India"):
             self.assertEqual(app.row({**listing, "locationRestrictions": tags}), "")
         for tags in (["India"], ["Argentina", "India"], [" in "], ["IND"]):
-            self.assertIn("Eligible listing", app.row({**listing, "locationRestrictions": tags}))
+            self.assertIn("India eligible", app.row({**listing, "locationRestrictions": tags}))
 
     def test_sign_out_only_in_google_mode(self):
         with patch.object(app, 'SIGN_OUT', False):

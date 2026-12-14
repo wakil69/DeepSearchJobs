@@ -87,10 +87,10 @@ def explicitly_india(job):
     if not isinstance(job, dict):
         return False
     restrictions = job.get("locationRestrictions")
-    return isinstance(restrictions, list) and any(
-        isinstance(tag, str) and tag.strip().casefold() in {"india", "ind", "in"}
-        for tag in restrictions
-    )
+    if not isinstance(restrictions, list):
+        return False
+    countries = {tag.strip().casefold() for tag in restrictions if isinstance(tag, str)}
+    return bool(countries & {"india", "ind", "in"}) and not (countries & {"worldwide", "global", "anywhere"})
 
 def row(job):
     if not explicitly_india(job):
@@ -104,9 +104,7 @@ def row(job):
     title = escape(str(job.get("title") or "Untitled role")[:240])
     company = escape(str(job.get("companyName") or "Not specified")[:150])
     kind = escape(str(job.get("employmentType") or "Not specified")[:80])
-    restrictions = job.get("locationRestrictions")
-    loc = ", ".join(str(r)[:90] for r in restrictions[:8]) if isinstance(restrictions, list) else ""
-    loc = escape(loc or "No country restriction listed")
+    loc = "India eligible"
     seniority = job.get("seniority")
     raw_levels = seniority if isinstance(seniority, list) else [seniority]
     known_levels = list(dict.fromkeys(
