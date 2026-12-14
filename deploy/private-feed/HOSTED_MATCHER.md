@@ -116,3 +116,25 @@ a time across both accounts. A running lease does not expire into another
 inference job; only a supervisor that has stopped the old inference can
 mark it interrupted. This does not implement a service runner or expiry of
 the separately stored résumé data.
+
+## Release candidate with automatic first draft
+
+- The signed-in portal accepts a role, experience level and text-only DOCX.
+  It gets up to three open, explicitly India-eligible candidates in provider
+  result order, selects the first it can verify, and starts a draft without
+  the user opening a listing. A role search sends no résumé data to Himalayas.
+  The existing provider Apply link is retained; no application is submitted.
+- The current launch profile is one temporary draft, not a persistent résumé
+  library or background application service. Users review the draft and approve
+  before PDF export. Unsupported content must fail visibly rather than disappear.
+- Six hashed Python gateway package pins had zero OSV matches at the check.
+  The gateway no longer imports ReportLab or Pillow. Its text-only PDF uses no
+  HTML markup, embedded images, links, or network readers.
+- The two tenants need independent ephemeral workers, distinct private
+  links to the model, and the tested single runner. No worker publishes ports.
+  `compose.matcher.staging.yml` declares this layout but leaves live ingress
+  unchanged. The Feed link is off by default.
+- Before real uploads: prove the full isolated two-account release smoke with
+  the actual model, then verify current Google token forwarding, refresh and
+  rollback behind Jobs with an authorized sign-in. The stand-in identities in
+  `smoke_matcher_release.py` are for a disposable internal test only.

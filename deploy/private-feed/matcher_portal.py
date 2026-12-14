@@ -3,11 +3,10 @@ from email import policy
 from email.parser import BytesParser
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import json
 import re
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import parse_qs, urlsplit
 
-from matcher_adapter import MatcherUnavailable, csrf_token, verify_csrf
+from matcher_adapter import csrf_token, verify_csrf
 from app import EXPERIENCE
 from matcher_listings import PATH, RoleSearch
 from matcher_queue import QueueFull
@@ -210,11 +209,18 @@ class Handler(BaseHTTPRequestHandler):
                     current = flow.current(self.identity)
                     if current:
                         return self.respond(303, b"", location=f"/match/draft?draft={current}")
-                    if not url.query:
+                    selections = parse_qs(url.query, keep_blank_values=True, strict_parsing=True, max_num_fields=2)
+                    if not selections or set(selections) == {"role", "experience"}:
+                        if any(len(x) != 1 for x in selections.values()):
+                            raise ValueError("Invalid selection.")
+                        saved_role = selections.get("role", [""])[0]
+                        saved_level = selections.get("experience", [""])[0]
+                        if selections:
+                            RoleSearch(saved_role, saved_level)
                         items = '<option value="">Any experience</option>' + "".join(
-                            f'<option value="{escape(k)}">{escape(v[0])}</option>' for k,v in EXPERIENCE.items())
+                            f'<option value="{escape(k)}"{" selected" if k == saved_level else ""}>{escape(v[0])}</option>' for k,v in EXPERIENCE.items())
                         controls = (
-                            '<label for="role">Target role</label><input id="role" name="role" maxlength="100" required placeholder="AI Infrastructure Engineer">'
+                            f'<label for="role">Target role</label><input id="role" name="role" maxlength="100" required value="{escape(saved_role,quote=True)}" placeholder="AI Infrastructure Engineer">'
                             '<label for="experience">Experience level</label><select id="experience" name="experience">' + items + '</select>'
                             '<label for="resume">Your base résumé</label><input id="resume" type="file" name="document" accept=".docx" required>'
                         )

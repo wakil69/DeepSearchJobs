@@ -1,0 +1,97 @@
+# Private attachment to the Jobs stack. No ports are published here and
+# no existing OAuth or Caddy route is changed. Validate before exposure.
+x-worker: &worker
+  image: ${MATCHER_WORKER_IMAGE:?Set the verified worker image}
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  environment:
+    MATCHER_LOCAL_MODEL: rm-qwen-probe
+  cpus: 0.25
+  mem_limit: 512m
+  pids_limit: 50
+  tmpfs:
+    - /data:size=32m,uid=65532,gid=65532,mode=0700
+    - /tmp:size=64m,mode=1777
+  healthcheck:
+    test: ["CMD","python","-c","from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/health', timeout=2).status == 200"]
+    interval: 15s
+    timeout: 4s
+    retries: 5
+
+services:
+  matcher-one:
+    <<: *worker
+    networks: [matcher-one-gateway, matcher-one-model]
+
+  matcher-two:
+    <<: *worker
+    networks: [matcher-two-gateway, matcher-two-model]
+
+  matcher-model:
+    image: docker.io/ollama/ollama@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
+    read_only: true
+    user: "65532:65532"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 1
+    mem_limit: 3g
+    pids_limit: 128
+    environment:
+      HOME: /model
+      OLLAMA_MODELS: /model/models
+      OLLAMA_HOST: "0.0.0.0:11434"
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+    tmpfs:
+      - /model:size=1900m,uid=65532,gid=65532,mode=0700
+      - /tmp:size=256m,mode=1777
+    volumes:
+      - ${MATCHER_MODEL_FOLDER:?Provide the checksum-verified model directory}:/model-input:ro
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        OLLAMA_HOST=127.0.0.1:11434 ollama serve &
+        runner=$$!
+        trap 'kill "$$runner" 2>/dev/null || true' TERM INT EXIT
+        for i in $$(seq 1 40); do
+          OLLAMA_HOST=127.0.0.1:11434 ollama list >/dev/null 2>&1 && break
+          sleep 1
+        done
+        OLLAMA_HOST=127.0.0.1:11434 ollama create rm-qwen-probe -f /model-input/Modelfile >/dev/null 2>&1
+        wait "$$runner"
+    healthcheck:
+      test: ["CMD-SHELL","OLLAMA_HOST=127.0.0.1:11434 ollama list | grep -q rm-qwen-probe"]
+      interval: 20s
+      timeout: 5s
+      retries: 6
+      start_period: 80s
+    networks: [matcher-one-model, matcher-two-model]
+
+  matcher-gateway:
+    image: ${MATCHER_GATEWAY_IMAGE:?Set the verified gateway image}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 0.25
+    mem_limit: 192m
+    pids_limit: 64
+    tmpfs:
+      - /state:size=16m,uid=65532,gid=65532,mode=0700
+    volumes:
+      - ${MATCHER_AUTH_FILE:?Provide private Google gateway configuration}:/run/matcher/config.json:ro
+    depends_on:
+      matcher-one: {condition: service_healthy}
+      matcher-two: {condition: service_healthy}
+      matcher-model: {condition: service_healthy}
+    networks: [matcher-one-gateway, matcher-two-gateway, matcher-ingress, matcher-egress]
+
+networks:
+  matcher-one-gateway: {internal: true}
+  matcher-two-gateway: {internal: true}
+  matcher-one-model: {internal: true}
+  matcher-two-model: {internal: true}
+  matcher-ingress: {internal: true}
+  matcher-egress: {}

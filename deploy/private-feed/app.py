@@ -25,6 +25,7 @@ EXPERIENCE = {
 PROVIDER_LEVELS = {"Entry-level", "Mid-level", "Senior", "Manager", "Director", "Executive"}
 HOSTS = frozenset(os.environ.get("JOBS_ALLOWED_HOSTS", "127.0.0.1:8307,localhost:8307").split(","))
 SIGN_OUT = os.environ.get("JOBS_ENABLE_SIGN_OUT") == "true"
+MATCHER_LINK = os.environ.get("JOBS_ENABLE_MATCHER_LINK") == "true"
 cache = OrderedDict()
 lock = threading.Lock()
 next_request = 0.0
@@ -123,13 +124,16 @@ def shell(q, body, experience=""):
         for key, (label, _) in EXPERIENCE.items()
     )
     logout = "<p><a href=\"/oauth2/sign_out?rd=/oauth2/sign_in\">Sign out</a></p>" if SIGN_OUT else ""
+    matcher_url = "/match?" + urlencode({"role": q, "experience": experience})
+    matcher = (f'<p><a href="{escape(matcher_url,quote=True)}">Find a job and prepare a résumé draft</a></p>'
+               if MATCHER_LINK else "")
     return f'''<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">
 <title>DeepSearchJobs · Private feed mode</title>
 <style>
 *{{box-sizing:border-box}}body{{margin:0;background:#f7f6f1;color:#1f2923;font:16px/1.5 system-ui,sans-serif}}main{{max-width:820px;margin:auto;padding:32px 18px 60px}}header{{padding-bottom:16px;border-bottom:1px solid #cdd4cb}}h1{{font-size:clamp(30px,6vw,52px);letter-spacing:-.04em;margin:.12em 0}}header p{{margin:.2em 0}}.eyebrow{{font-size:.8rem;text-transform:uppercase;letter-spacing:.12em}}form{{display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,max-content) auto;gap:10px;margin:20px 0 6px;align-items:end}}form label{{display:block;font-size:.85rem;font-weight:600;margin-bottom:4px}}input,select{{width:100%;min-width:0;background:white;border:1px solid #707d72;padding:11px;font:inherit;border-radius:6px}}button{{border:0;background:#254c38;color:white;border-radius:6px;padding:11px 16px;font:inherit}}a{{color:#254c38;text-underline-offset:3px}}article{{padding:14px 0;border-bottom:1px solid #cdd4cb;display:flex;justify-content:space-between;align-items:center;gap:16px}}article h2{{font-size:1.05rem;margin:0}}article p{{margin:.12em 0;color:#45524a;font-size:.9rem}}article a{{white-space:nowrap}}nav{{display:flex;gap:16px;margin-top:18px}}.filter-note{{margin:0 0 18px;color:#45524a;font-size:.85rem}}@media(max-width:490px){{form{{grid-template-columns:minmax(0,1fr) auto}}form>div:first-child{{grid-column:1/-1}}article{{align-items:flex-start;flex-direction:column;gap:6px}}}}
 </style></head><body><main><header><p class="eyebrow">Private feed mode</p><h1>DeepSearchJobs</h1>
-<p>Remote roles explicitly open to India in the <a href="https://himalayas.app/jobs">Himalayas</a> feed. Worldwide and unlabelled roles are hidden. Confirm location and time-zone requirements with the employer before applying.</p>{logout}</header>
+<p>Remote roles explicitly open to India in the <a href="https://himalayas.app/jobs">Himalayas</a> feed. Worldwide and unlabelled roles are hidden. Confirm location and time-zone requirements with the employer before applying.</p>{matcher}{logout}</header>
 <form action="/jobs" method="get">
 <div><label for="q">Search roles</label><input id="q" name="q" value="{escape(q,quote=True)}" maxlength="80" placeholder="AI Engineer"></div>
 <div><label for="experience">Experience level</label><select id="experience" name="experience" aria-describedby="experience-note"><option value="">Any level</option>{options}</select></div><button>Search</button></form>
