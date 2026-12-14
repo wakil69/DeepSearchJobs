@@ -122,3 +122,17 @@ candidate now checks the saved raw JSON from the worker against the approved
 server-held snapshot and still requires the same parent and saved resume ID.
 The updated check passed the exact local worker contract with a seeded preview;
 the follow-up rehearsal uses the real model. No live service was changed.
+
+The corrected private VPS retest passed for **both** fictional accounts:
+automatic role selection (fixture listing), real local model parse and preview,
+approval of the saved snapshot, text-only PDF, and deletion. Both accounts were
+blocked from each other's draft routes. The real Himalayas role-to-open-job
+lookup was also independently verified against a live India listing, with no
+resume data in that lookup. The two-account run used stand-in identities, not
+real Google sessions. Temporary benchmark containers and files were removed.
+
+The production host was updated only to serve the read-only Google verification
+page. The existing Jobs feed container was not changed; unsigned Jobs and
+Matcher both remained forbidden, and the Google sign-in form remained
+available. The portal's upload gate and feed entry flag are both still off
+until a real signed-in check succeeds.
