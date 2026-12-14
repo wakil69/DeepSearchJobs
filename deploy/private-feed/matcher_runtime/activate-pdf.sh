@@ -6,10 +6,10 @@ case "$d" in "$HOME"/deepsearchjobs-matcher-readiness.*) ;; *) exit 1;; esac
 old_gate=dsj-gateway-candidate:oauth-readiness
 old_worker=dsj-worker-candidate:ba718cc
 new_gate=dsj-gateway-candidate:pdf-0fdf86b
-new_worker=dsj-worker-candidate:pdf-bounded
+new_worker=dsj-worker-candidate:pdf-grounded
 old_gate_id=$(docker image inspect "$old_gate" --format '{{.Id}}')
 test "$(docker image inspect "$new_gate" --format '{{.Id}}')" = sha256:8d75e1e0f9a303d3e79a37690e83ea705da4f0c1e9fb01ad502a2b3c90dfce97
-test "$(docker image inspect "$new_worker" --format '{{.Id}}')" = sha256:b2d049c0df27b65eb4beb4a5d58a0c18a8dbed9b24c9a097155c3109a58de1d9
+test "$(docker image inspect "$new_worker" --format '{{.Id}}')" = sha256:0fd81f568862eeb73f384666a0f8c1992875cb48b54d280a3841a7a56f4ff080
 export MATCHER_AUTH_FILE="$d/config.json" MATCHER_MODEL_FOLDER="$d/model"
 export MATCHER_ENABLE_UPLOADS=true JOBS_ENABLE_MATCHER_LINK=true MATCHER_FEED_IMAGE=dsj-feed-candidate:resume-link
 export MATCHER_GATEWAY_IMAGE="$new_gate" MATCHER_WORKER_IMAGE="$new_worker"
