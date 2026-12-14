@@ -90,6 +90,6 @@ class InlinePDFTest(unittest.TestCase):
         self.assertIn('name="role" value="AI &quot;Platform&quot;"',html)
         self.assertIn('name="experience" value="mid"',html)
         self.assertIn('accept=".pdf,application/pdf"',html)
-        self.assertIn('/match/jobs-upload.js',html)
+        self.assertIn('/jobs-upload.js',html)
         with patch.object(app,"MATCHER_LINK",False):
             self.assertNotIn('id="jobs-pdf-upload"',app.shell("Engineer","",""))

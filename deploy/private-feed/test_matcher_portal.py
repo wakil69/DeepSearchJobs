@@ -111,16 +111,11 @@ class TestPortal(unittest.TestCase):
     def tokens(self, html):
         return re.findall(b'name="csrf" value="([^"]+)"',html)
 
-    def submit(self, user, *, auto=False, kind="docx", from_jobs=False):
+    def submit(self, user, *, auto=False, kind="docx"):
         view = {"role":"Backend Engineer","experience":"mid"} if auto else {"listing":REF}
-        if from_jobs:
-            status, _, payload = self.req("/match/jobs-upload-token",user)
-            self.assertEqual(status,200)
-            csrf = json.loads(payload)["csrf"].encode("ascii")
-        else:
-            status, _, html = self.req("/match?" + urlencode(view),user)
-            self.assertEqual(status,200)
-            csrf, = self.tokens(html)
+        status, _, html = self.req("/match?" + urlencode(view),user)
+        self.assertEqual(status,200)
+        csrf, = self.tokens(html)
         boundary = token_hex(15)
         fields = [(x,v.encode()) for x,v in view.items()] + [("csrf",csrf),("document",make_docx() if kind == "docx" else resume_pdf({"personalInfo":{"name":"Fictional applicant"}}))]
         data = []
@@ -192,15 +187,3 @@ class TestPortal(unittest.TestCase):
         self.workflow.tick()
         self.assertEqual(self.selections,[RoleSearch("Backend Engineer","mid")])
         self.assertIn(b"Review your tailored draft",self.req(loc,1)[2])
-
-
-    def test_jobs_page_token_and_pdf_submission_are_account_scoped(self):
-        self.assertEqual(self.req("/match/jobs-upload-token")[0],403)
-        self.assertEqual(self.req("/match/jobs-upload-token?extra=yes",1)[0],404)
-        self.assertIn(b"/match/jobs-upload-token",self.req("/match/jobs-upload.js",1)[2])
-        self.assertNotEqual(self.req("/match/jobs-upload-token",1)[2],self.req("/match/jobs-upload-token",2)[2])
-        loc = self.submit(1,auto=True,kind="pdf",from_jobs=True)
-        self.workflow.tick()
-        self.assertEqual(self.selections,[RoleSearch("Backend Engineer","mid")])
-        self.assertIn(b"Review your tailored draft",self.req(loc,1)[2])
-        self.assertEqual(self.req(loc,2)[0],404)

@@ -143,7 +143,7 @@ def shell(q, body, experience=""):
             '</form><p id="jobs-pdf-status" role="status" aria-live="polite"></p>'
             f'<p><a href="{escape(matcher_url,quote=True)}">Open Resume Matcher</a> to upload Word or manage your draft.</p>'
             '</section>')
-        matcher_script = '<script src="/match/jobs-upload.js" defer></script>'
+        matcher_script = '<script src="/jobs-upload.js" defer></script>'
     return f'''<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">
 <title>DeepSearchJobs · Private feed mode</title>
@@ -161,6 +161,9 @@ form.jobs-pdf button:disabled{{opacity:.55}}@media(max-width:490px){{form.jobs-p
 <div><label for="experience">Experience level</label><select id="experience" name="experience" aria-describedby="experience-note"><option value="">Any level</option>{options}</select></div><button>Search</button></form>
 <p class="filter-note" id="experience-note">Uses levels listed by Himalayas, not a minimum number of years. Choose Any level to include unlabelled jobs.</p>
 {matcher}{body}</main></body></html>'''
+
+JOBS_UPLOAD_JS = '(() => {\n  const form = document.querySelector("#jobs-pdf-upload");\n  if (!form) return;\n  const submit = form.querySelector("button[type=submit]");\n  const status = document.querySelector("#jobs-pdf-status");\n  const input = form.querySelector("input[type=file]");\n  let busy = false;\n  submit.disabled = false;\n  form.addEventListener("submit", async (event) => {\n    event.preventDefault();\n    if (busy || !form.reportValidity()) return;\n    const [file] = input.files;\n    if (!file || !/\\.pdf$/i.test(file.name) || !file.size || file.size > 2097152) {\n      status.textContent = "Choose a PDF file up to 2 MB.";\n      return;\n    }\n    busy = true;\n    submit.disabled = true;\n    status.textContent = "Starting your draft…";\n    try {\n      const role = form.elements.namedItem("role").value;\n      const experience = form.elements.namedItem("experience").value;\n      const params = new URLSearchParams({role, experience});\n      const response = await fetch("/match?" + params, {\n        headers: {"Accept": "text/html"}, credentials: "same-origin",\n        cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(10000)\n      });\n      if (response.type === "opaqueredirect" || response.status === 303) {\n        status.textContent = "Open Resume Matcher below to continue your existing draft or sign in.";\n        busy = false;\n        submit.disabled = false;\n        return;\n      }\n      if (!response.ok || !response.headers.get("Content-Type")?.startsWith("text/html")) {\n        throw new Error("Upload session unavailable");\n      }\n      // Read only the session token from the same-origin form. Returned nodes\n      // are inert and are never inserted into the Jobs page or displayed.\n      const template = new DOMParser().parseFromString(await response.text(), "text/html");\n      const csrf = template.querySelector(\'form[action="/match/start"] input[name="csrf"]\')?.value;\n      if (typeof csrf !== "string" || !/^[A-Za-z0-9_-]{43}=$/.test(csrf)) throw new Error("Upload session unavailable");\n      form.elements.namedItem("csrf").value = csrf;\n      HTMLFormElement.prototype.submit.call(form);\n    } catch {\n      busy = false;\n      submit.disabled = false;\n      status.textContent = "Couldn’t start the upload. Try again or open Resume Matcher below.";\n    }\n  });\n})();'.encode('utf-8')
+
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "PrivateJobs"
@@ -190,6 +193,8 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         if url.path == "/health":
             return self.send_body(200, b"ok", "text/plain")
+        if url.path == "/jobs-upload.js" and not url.query and MATCHER_LINK:
+            return self.send_body(200, JOBS_UPLOAD_JS, "text/javascript; charset=utf-8")
         if url.path not in {"/", "/jobs"}:
             return self.send_body(404, b"Not found", "text/plain")
         args = parse_qs(url.query, max_num_fields=12) if url.query.count("&") < 12 else {}
