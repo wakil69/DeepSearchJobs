@@ -8,12 +8,13 @@ from urllib.parse import parse_qs, urlsplit
 
 from matcher_adapter import csrf_token, verify_csrf
 from matcher_pdf_sections import source_pdf_sections
+from matcher_pdf_layout import arranged_pdf_layout
 from app import EXPERIENCE
 from matcher_listings import PATH, RoleSearch
 from matcher_queue import QueueFull
 from matcher_upload_guard import COMPRESSED
 
-GET = {"/match", "/match/draft", "/match/pdf"}
+GET = {"/match", "/match/draft", "/match/pdf", "/match/original"}
 POST = {"/match/start", "/match/approve", "/match/erase"}
 DRAFT = re.compile(r"[0-9a-f]{32}\Z")
 MULTIPART = re.compile(r'multipart/form-data;\s*boundary=("?[A-Za-z0-9._-]{1,70}"?)\Z', re.IGNORECASE)
@@ -48,7 +49,7 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_args):
         pass
 
-    def respond(self, status, text, mime="text/html; charset=utf-8", location=None):
+    def respond(self, status, text, mime="text/html; charset=utf-8", location=None, download="tailored-resume.pdf"):
         raw = text.encode() if isinstance(text, str) else text
         self.send_response(status)
         self.send_header("Content-Type", mime)
@@ -59,7 +60,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         if mime == "application/pdf":
-            self.send_header("Content-Disposition", 'attachment; filename="tailored-resume.pdf"')
+            self.send_header("Content-Disposition", f'attachment; filename="{download}"')
         if location:
             self.send_header("Location", location)
         self.end_headers()
@@ -147,6 +148,8 @@ class Handler(BaseHTTPRequestHandler):
         link = "/match/draft?draft=" + ident
         erase = self.form("/match/erase", "Delete draft and résumé", fields={"draft": ident}, subtle=True)
         state = draft["state"]
+        original_link = (f'<p><a href="/match/original?draft={ident}">Download original PDF (unchanged)</a></p>'
+                         if draft.get("has_original_pdf") else "")
         if state in {"queued", "matching", "approving"}:
             return self.page("Working on your draft",
                 '<p>This usually takes a few minutes. You can come back to this page.</p>'
@@ -162,7 +165,7 @@ class Handler(BaseHTTPRequestHandler):
         summary = f"<p>{escape(listing.title)} · {escape(listing.company)}<br><small>Listing from Himalayas</small></p>"
         if state == "approved":
             return self.page("Your draft is approved", summary +
-                f'<p><a class="button" href="/match/pdf?draft={ident}">Download PDF</a></p>' + erase)
+                f'<p><a class="button" href="/match/pdf?draft={ident}">Download tailored PDF</a></p>' + original_link + erase)
         review = draft["review"]
         info = review.get("personalInfo", {})
         sections = [f'<section><h2>{escape(info.get("name", ""))}</h2>']
@@ -191,15 +194,34 @@ class Handler(BaseHTTPRequestHandler):
                 sections.append(f"<h3>{label}</h3><p>" + ", ".join(escape(x) for x in values if isinstance(x,str)) + "</p>")
         pdf_sections = source_pdf_sections(review)
         if pdf_sections:
-            for title, lines in pdf_sections:
-                sections.append(f"<h3>{escape(title)}</h3>" + "".join(f"<p>{escape(line)}</p>" for line in lines))
+            in_list = False
+            for kind, line in arranged_pdf_layout(pdf_sections, info.get("name", "")):
+                if kind == "bullet":
+                    if not in_list:
+                        sections.append("<ul>")
+                        in_list = True
+                    sections.append(f"<li>{escape(line)}</li>")
+                    continue
+                if in_list:
+                    sections.append("</ul>")
+                    in_list = False
+                if kind == "heading":
+                    sections.append(f"<h3>{escape(line)}</h3>")
+                elif kind == "entry":
+                    sections.append(f"<p><strong>{escape(line)}</strong></p>")
+                elif kind in {"date","contact"}:
+                    sections.append(f"<p><small>{escape(line)}</small></p>")
+                else:
+                    sections.append(f"<p>{escape(line)}</p>")
+            if in_list:
+                sections.append("</ul>")
         sections.append("</section>")
         if review.get("customSections") and not pdf_sections:
             return self.page("This draft needs manual review",summary + "".join(sections) +
                 "<p>This version cannot export custom sections.</p>" + erase)
         return self.page("Review your tailored draft", summary +
             "<p>Check dates, skills, and achievements against your original résumé before approving.</p>" +
-            "".join(sections) + self.form("/match/approve","Approve draft",fields={"draft": ident}) + erase)
+            "".join(sections) + self.form("/match/approve","Approve draft",fields={"draft": ident}) + original_link + erase)
 
     def handle_portal(self):
         try:
@@ -255,6 +277,8 @@ class Handler(BaseHTTPRequestHandler):
                     raise LookupError("Draft not found.")
                 if route == "/match/pdf":
                     return self.respond(200, flow.export(self.identity, ident), "application/pdf")
+                if route == "/match/original":
+                    return self.respond(200, flow.original_pdf(self.identity, ident), "application/pdf", download="original-resume.pdf")
                 return self.draft_ui(ident, flow.inspect(self.identity, ident))
             if route not in POST or url.query:
                 raise LookupError("Not found.")

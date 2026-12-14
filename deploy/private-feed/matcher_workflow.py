@@ -29,6 +29,7 @@ class Draft:
     expires: float
     state: str = "queued"
     document: bytes | None = None
+    original_pdf: bytes | None = None
     kind: str = 'docx'
     listing_ref: str | RoleSearch | None = None
     listing: object | None = None
@@ -84,7 +85,8 @@ class MatcherWorkflow:
             if identity.slot in self.drafts:
                 raise QueueFull("Finish or delete your current draft first.")
             draft = Draft(identity.key, identity.slot, token_hex(16), self.clock() + self.ttl,
-                          document=document, kind=kind, listing_ref=listing)
+                          document=document, original_pdf=document if kind == 'pdf' else None,
+                          kind=kind, listing_ref=listing)
             self.queue.enqueue(identity.key, "preview", draft.id)
             self.drafts[draft.slot] = draft
             self.wake.set()
@@ -101,7 +103,8 @@ class MatcherWorkflow:
         with self.lock:
             draft = self._owned(identity, ident)
             return {"id": draft.id, "state": draft.state, "review": deepcopy(draft.review),
-                    "listing": draft.listing, "expires": int(draft.expires)}
+                    "listing": draft.listing, "expires": int(draft.expires),
+                    "has_original_pdf": draft.original_pdf is not None}
 
     def approve(self, identity, ident):
         with self.lock:
@@ -126,13 +129,20 @@ class MatcherWorkflow:
             snapshot = deepcopy(draft.review)
         return resume_pdf(snapshot)
 
+    def original_pdf(self, identity, ident):
+        with self.lock:
+            draft = self._owned(identity, ident)
+            if draft.original_pdf is None:
+                raise LookupError("Original PDF not found")
+            return draft.original_pdf
+
     def erase(self, identity, ident):
         with self.lock:
             draft = self._owned(identity, ident)
             # Stop viewing the data immediately. A running model finishes
             # under its normal limit; the worker and UI then clear all data.
             draft.state = "erasing"
-            draft.document = None
+            draft.document = draft.original_pdf = None
             draft.review = None
             self.wake.set()
 
@@ -152,7 +162,7 @@ class MatcherWorkflow:
             for draft in list(self.drafts.values()):
                 if draft.expires <= self.clock() or draft.state == "erasing":
                     draft.state = "erasing"
-                    draft.document = draft.review = None
+                    draft.document = draft.original_pdf = draft.review = None
                     expired.append(draft)
         for draft in expired:
             self._cleanup(draft)

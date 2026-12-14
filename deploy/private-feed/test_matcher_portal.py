@@ -187,3 +187,18 @@ class TestPortal(unittest.TestCase):
         self.workflow.tick()
         self.assertEqual(self.selections,[RoleSearch("Backend Engineer","mid")])
         self.assertIn(b"Review your tailored draft",self.req(loc,1)[2])
+
+    def test_original_pdf_is_exact_and_account_private(self):
+        loc = self.submit(1, auto=True, kind="pdf")
+        original = loc.replace("/draft","/original")
+        status,_,data = self.req(original,1)
+        self.assertEqual(status,200)
+        self.assertEqual(data,resume_pdf({"personalInfo":{"name":"Fictional applicant"}}))
+        self.assertEqual(self.req(original,2)[0],404)
+        self.assertEqual(self.req(original)[0],403)
+        self.workflow.tick()
+        _,_,html = self.req(loc,1)
+        self.assertIn(b"Download original PDF (unchanged)",html)
+        _,erase=self.tokens(html)
+        self.assertEqual(self.post("/match/erase",1,erase,loc.split("=")[1])[0],200)
+        self.assertEqual(self.req(original,1)[0],404)

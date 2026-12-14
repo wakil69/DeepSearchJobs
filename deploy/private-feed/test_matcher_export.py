@@ -41,3 +41,23 @@ class ExportTest(unittest.TestCase):
                         "customSections": {"other": {"description": "real content"}}})
         with self.assertRaises(ValueError):
             resume_pdf({"personalInfo": {"name": "परीक्षण"}})
+
+    def test_source_pdf_keeps_sections_dates_and_bullets(self):
+        from matcher_pdf_layout import source_layout
+        rows = ["Riya Example","Bengaluru · riya@example.test","Technical Skills",
+                "Python · PostgreSQL", "Professional Experience","Fictional Lab | Engineer",
+                "Jan 2024 - Present","- Built Python services with audit logging.",
+                "Education","B.Tech","2023"]
+        styled=list(source_layout(rows,"Riya Example"))
+        self.assertIn(("heading","Professional Experience"),styled)
+        self.assertIn(("entry","Fictional Lab | Engineer"),styled)
+        self.assertIn(("date","Jan 2024 - Present"),styled)
+        self.assertIn(("bullet","Built Python services with audit logging."),styled)
+        result = resume_pdf({"personalInfo":{"name":"Riya Example"},"customSections":{
+                 "pdf_source":{"sectionType":"text","text":"\n".join(rows)}}})
+        doc = PdfReader(BytesIO(result))
+        text=doc.pages[0].extract_text()
+        self.assertEqual(text.count("Riya Example"),1)
+        self.assertLess(text.index("Professional Experience"),text.index("Education"))
+        self.assertIn("Jan 2024 - Present",text)
+        self.assertIn("• Built Python services with audit logging.",text)
