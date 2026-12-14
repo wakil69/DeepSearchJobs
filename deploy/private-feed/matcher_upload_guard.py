@@ -127,3 +127,12 @@ def check_text_docx(raw):
             return raw
     except (BadZipFile, OSError, RuntimeError, UnicodeError, ElementTree.ParseError, EOFError):
         raise _invalid() from None
+
+
+def check_resume_upload(raw, kind):
+    if kind == "docx":
+        return check_text_docx(raw)
+    if (kind != "pdf" or not isinstance(raw, bytes) or not 0 < len(raw) <= COMPRESSED
+            or not raw.startswith(b"%PDF-") or not raw.rstrip().endswith(b"%%EOF")):
+        raise UnsupportedUpload("Upload an unprotected text PDF or Word document up to 2 MB.")
+    return raw

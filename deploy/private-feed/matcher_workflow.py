@@ -13,10 +13,10 @@ from secrets import token_hex
 from threading import Event, RLock, Thread
 from time import time
 
-from matcher_adapter import MatcherUnavailable, SLOTS, require_id
+from matcher_adapter import DocumentUnreadable, MatcherUnavailable, SLOTS, require_id
 from matcher_listings import RoleSearch
 from matcher_queue import QueueFull
-from matcher_upload_guard import check_text_docx
+from matcher_upload_guard import check_resume_upload
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +29,7 @@ class Draft:
     expires: float
     state: str = "queued"
     document: bytes | None = None
+    kind: str = 'docx'
     listing_ref: str | RoleSearch | None = None
     listing: object | None = None
     source: str | None = None
@@ -75,15 +76,15 @@ class MatcherWorkflow:
             raise LookupError("Draft not found")
         return draft
 
-    def submit(self, identity, document, listing):
-        document = check_text_docx(document)
+    def submit(self, identity, document, listing, *, kind="docx"):
+        document = check_resume_upload(document, kind)
         if identity.slot not in SLOTS:
             raise PermissionError("Matcher access denied")
         with self.lock:
             if identity.slot in self.drafts:
                 raise QueueFull("Finish or delete your current draft first.")
             draft = Draft(identity.key, identity.slot, token_hex(16), self.clock() + self.ttl,
-                          document=document, listing_ref=listing)
+                          document=document, kind=kind, listing_ref=listing)
             self.queue.enqueue(identity.key, "preview", draft.id)
             self.drafts[draft.slot] = draft
             self.wake.set()
@@ -176,7 +177,7 @@ class MatcherWorkflow:
                 phase = "resolve_listing"
                 listing = self.listing_loader(ref)
                 phase = "parse_document"
-                upload = worker.upload(document, "docx")
+                upload = worker.upload(document, draft.kind)
                 if upload.get("processing_status") != "ready":
                     raise MatcherUnavailable("Could not parse the document.")
                 source = require_id(upload.get("resume_id"))
@@ -208,6 +209,10 @@ class MatcherWorkflow:
             else:
                 raise MatcherUnavailable("Unsupported operation")
             success = True
+        except DocumentUnreadable:
+            with self.lock:
+                if draft.state != "erasing":
+                    draft.state = "unreadable"
         except (OSError, ValueError, TypeError, AttributeError, KeyError):
             # Log only the fixed phase, never document text or provider errors.
             logger.warning("Matcher operation failed (%s)", phase)

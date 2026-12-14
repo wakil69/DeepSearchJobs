@@ -24,7 +24,7 @@ label{font-weight:700;display:block;margin:24px 0 8px}button,.button{display:inl
 border:1px solid #35543e;border-radius:5px;background:#35543e;color:white;font:inherit;text-decoration:none}form{margin-bottom:12px}
 small{color:#4c5b50}section{padding:20px;background:#fffdf8;border:1px solid #dddcd2;border-radius:7px;margin:18px 0}
 .subtle{background:transparent;color:#35543e}.titleline{margin-bottom:5px}input{max-width:100%}"""
-LIMITED = "Use a text-only DOCX up to 2 MB. The draft stays in this workspace temporarily. No application is sent."
+LIMITED = "Upload a PDF with selectable text (up to 5 pages) or a Word .docx, up to 2 MB. The draft stays in this workspace temporarily. No application is sent."
 
 
 class Portal(ThreadingHTTPServer):
@@ -92,7 +92,7 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("The upload is too large.")
         if upload:
             if not MULTIPART.fullmatch(ctype):
-                raise ValueError("A DOCX file is required.")
+                raise ValueError("A PDF or DOCX file is required.")
         elif ctype != "application/x-www-form-urlencoded":
             raise ValueError("Invalid form.")
         data = self.rfile.read(size)
@@ -114,9 +114,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(value, bytes):
                     raise ValueError("Invalid upload field.")
                 if key == "document":
-                    if not part.get_filename() or not part.get_filename().lower().endswith(".docx"):
-                        raise ValueError("A DOCX file is required.")
+                    filename = part.get_filename() or ""
+                    kind = filename.rsplit(".", 1)[-1].casefold() if "." in filename else ""
+                    if kind not in {"docx", "pdf"}:
+                        raise ValueError("A PDF or DOCX file is required.")
                     fields[key] = value
+                    fields["kind"] = kind
                 else:
                     if len(value) > 300:
                         raise ValueError("Invalid upload field.")
@@ -126,7 +129,7 @@ class Handler(BaseHTTPRequestHandler):
             if any(len(v) != 1 for v in pairs.values()):
                 raise ValueError("Invalid form.")
             fields = {k: v[0] for k, v in pairs.items()}
-        allowed = ({"csrf", "listing", "document"}, {"csrf", "role", "experience", "document"}) if upload else ({"csrf", "draft"},)
+        allowed = ({"csrf", "listing", "document", "kind"}, {"csrf", "role", "experience", "document", "kind"}) if upload else ({"csrf", "draft"},)
         if set(fields) not in allowed:
             raise ValueError("Invalid form fields.")
         if not verify_csrf(fields["csrf"], self.server.secret, self.identity.key, route, self.identity.session):
@@ -147,9 +150,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.page("Working on your draft",
                 '<p>This usually takes a few minutes. You can come back to this page.</p>'
                 f'<p><a href="{link}">Refresh status</a></p>' + erase)
+        if state == "unreadable":
+            return self.page("Couldn’t read the résumé",
+                "<p>For PDF, use an unlocked file with selectable text, not a scan. "
+                "Delete this attempt, then upload a text-based PDF or a Word file.</p>" + erase)
         if state == "failed":
             return self.page("Couldn’t finish this draft",
-                "<p>Delete this attempt and try another text-only DOCX. Nothing was sent to an employer.</p>" + erase)
+                "<p>Delete this attempt and try another PDF or Word file. Nothing was sent to an employer.</p>" + erase)
         listing = draft["listing"]
         summary = f"<p>{escape(listing.title)} · {escape(listing.company)}<br><small>Listing from Himalayas</small></p>"
         if state == "approved":
@@ -228,7 +235,7 @@ class Handler(BaseHTTPRequestHandler):
                         controls = (
                             f'<label for="role">Target role</label><input id="role" name="role" maxlength="100" required value="{escape(saved_role,quote=True)}" placeholder="AI Infrastructure Engineer">'
                             '<label for="experience">Experience level</label><select id="experience" name="experience">' + items + '</select>'
-                            '<label for="resume">Your base résumé</label><input id="resume" type="file" name="document" accept=".docx" required>'
+                            '<label for="resume">Your base résumé</label><input id="resume" type="file" name="document" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required>'
                         )
                         return self.page("Find a job and prepare a draft",
                             '<p>Choose a role and upload your base résumé. I’ll prepare one draft for an open India-eligible result without you opening a listing.</p>'
@@ -237,7 +244,7 @@ class Handler(BaseHTTPRequestHandler):
                     ref = self.only_query(url.query, "listing")
                     if not PATH.fullmatch(ref):
                         raise ValueError("Choose an India-eligible Jobs listing.")
-                    controls = '<label for="resume">Your résumé</label><input id="resume" type="file" name="document" accept=".docx" required>'
+                    controls = '<label for="resume">Your résumé</label><input id="resume" type="file" name="document" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required>'
                     return self.page("Tailor your résumé", f"<p>{LIMITED}</p>" +
                         self.form("/match/start", "Create a draft", fields={"listing":ref}, inner=controls, multipart=True))
                 ident = self.only_query(url.query, "draft")
@@ -256,7 +263,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError("Choose an India-eligible Jobs listing.")
                 else:
                     selection = RoleSearch(fields["role"], fields["experience"])
-                ident = flow.submit(self.identity, fields["document"], selection)
+                ident = flow.submit(self.identity, fields["document"], selection, kind=fields["kind"])
                 return self.respond(303,b"",location=f"/match/draft?draft={ident}")
             ident = fields["draft"]
             if not DRAFT.fullmatch(ident):

@@ -6,7 +6,23 @@ from fastapi import APIRouter, FastAPI
 from starlette.responses import JSONResponse
 from app.database import db
 from app.routers.jobs import router as jobs
-from app.routers.resumes import router as resumes
+from app.routers import resumes as resume_routes
+from app.services.private_pdf import PDFRejected, extract_in_subprocess
+
+resumes = resume_routes.router
+original_parse_document = resume_routes.parse_document
+
+
+async def bounded_document_parse(content, filename):
+    if filename.casefold().endswith('.pdf'):
+        try:
+            return await extract_in_subprocess(content)
+        except (PDFRejected, OSError, TimeoutError):
+            raise ValueError('Text PDF unavailable') from None
+    return await original_parse_document(content, filename)
+
+
+resume_routes.parse_document = bounded_document_parse
 
 ALLOWED = {
     ("/jobs/upload", frozenset({"POST"})),

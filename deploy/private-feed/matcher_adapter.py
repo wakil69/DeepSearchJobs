@@ -25,6 +25,10 @@ class MatcherUnavailable(ValueError):
     """A safe error that may be shown without upstream private data."""
 
 
+class DocumentUnreadable(MatcherUnavailable):
+    """Upload could not be converted safely to text."""
+
+
 def resolve_slot(verified_google_emails, mapping):
     """Resolve one authenticated principal from a trusted proxy hop.
 
@@ -80,6 +84,8 @@ class ResumeMatcher:
             conn.request(method, "/api/v1" + path, body=body,
                          headers={"Content-Type": mime, "Accept": expected})
             res = conn.getresponse()
+            if res.status == 422 and path == "/resumes/upload":
+                raise DocumentUnreadable("Could not extract text from this document.")
             if res.status not in {200, 201}:
                 raise MatcherUnavailable("Matcher could not complete this request")
             if res.getheader("Content-Type", "").split(";", 1)[0] != expected:

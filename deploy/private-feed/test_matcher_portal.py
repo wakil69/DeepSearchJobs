@@ -13,6 +13,7 @@ from zipfile import ZipFile
 
 from pypdf import PdfReader
 from matcher_google import GoogleBoundary
+from matcher_export import resume_pdf
 from matcher_listings import Listing, RoleSearch
 from matcher_portal import Portal
 from matcher_queue import MatchQueue
@@ -33,7 +34,7 @@ class FixtureWorker:
         self.records = {}
 
     def upload(self, document, kind):
-        assert document.startswith(b"PK") and kind == "docx"
+        assert (kind == "docx" and document.startswith(b"PK")) or (kind == "pdf" and document.startswith(b"%PDF-"))
         ident = f"1{self.label}111111-1111-1111-1111-111111111111"
         return {"processing_status":"ready","resume_id":ident}
 
@@ -110,16 +111,16 @@ class TestPortal(unittest.TestCase):
     def tokens(self, html):
         return re.findall(b'name="csrf" value="([^"]+)"',html)
 
-    def submit(self, user, *, auto=False):
+    def submit(self, user, *, auto=False, kind="docx"):
         view = {"role":"Backend Engineer","experience":"mid"} if auto else {"listing":REF}
         status, _, html = self.req("/match?" + urlencode(view),user)
         self.assertEqual(status,200)
         csrf, = self.tokens(html)
         boundary = token_hex(15)
-        fields = [(x,v.encode()) for x,v in view.items()] + [("csrf",csrf),("document",make_docx())]
+        fields = [(x,v.encode()) for x,v in view.items()] + [("csrf",csrf),("document",make_docx() if kind == "docx" else resume_pdf({"personalInfo":{"name":"Fictional applicant"}}))]
         data = []
         for key,value in fields:
-            filename = '; filename="sample.docx"' if key == "document" else ""
+            filename = f'; filename="sample.{kind}"' if key == "document" else ""
             data.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"{filename}\r\n\r\n'.encode() + value + b"\r\n")
         data.append(f"--{boundary}--\r\n".encode())
         status, location, _ = self.req("/match/start",user,method="POST",data=b"".join(data),mime="multipart/form-data; boundary=" + boundary)
@@ -179,3 +180,10 @@ class TestPortal(unittest.TestCase):
         self.assertIn(b"Google access confirmed",body)
         self.assertNotIn(b'type="file"',body)
         self.assertEqual(self.req("/match/start",1,method="POST",data=b"invalid")[0],404)
+
+
+    def test_pdf_queues_without_opening_a_listing(self):
+        loc = self.submit(1, auto=True, kind="pdf")
+        self.workflow.tick()
+        self.assertEqual(self.selections,[RoleSearch("Backend Engineer","mid")])
+        self.assertIn(b"Review your tailored draft",self.req(loc,1)[2])
