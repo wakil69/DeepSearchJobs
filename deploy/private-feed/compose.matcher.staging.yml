@@ -40,6 +40,7 @@ services:
     environment:
       HOME: /model
       OLLAMA_MODELS: /model-store
+      OLLAMA_NOPRUNE: "true"
       OLLAMA_KEEP_ALIVE: "30s"
       OLLAMA_HOST: "0.0.0.0:11434"
       OLLAMA_NO_CLOUD: "1"
