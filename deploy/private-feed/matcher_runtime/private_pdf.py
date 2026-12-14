@@ -68,7 +68,9 @@ async def extract_in_subprocess(content):
     if not isinstance(content, bytes) or not 0 < len(content) <= MAX_INPUT or not content.startswith(b"%PDF-"):
         raise PDFRejected("Invalid PDF")
     proc = await asyncio.create_subprocess_exec(
-        sys.executable, "-m", "app.services.private_pdf", stdin=asyncio.subprocess.PIPE,
+        # Run the leaf script directly. Importing the package first would load
+        # the general résumé converters before the child sets its limits.
+        sys.executable, __file__, stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
     )
     try:
