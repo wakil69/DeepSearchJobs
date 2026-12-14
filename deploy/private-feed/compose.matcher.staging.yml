@@ -53,7 +53,8 @@ services:
       - /bin/sh
       - -ec
       - |
-        OLLAMA_HOST=127.0.0.1:11434 ollama serve &
+        # Other private containers need access; neither model network publishes ports.
+        OLLAMA_HOST=0.0.0.0:11434 ollama serve &
         runner=$$!
         trap 'kill "$$runner" 2>/dev/null || true' TERM INT EXIT
         for i in $$(seq 1 40); do
