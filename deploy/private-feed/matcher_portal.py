@@ -31,10 +31,11 @@ class Portal(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 8
 
-    def __init__(self, address, boundary, workflow, secret):
+    def __init__(self, address, boundary, workflow, secret, *, allow_uploads=True):
         if not isinstance(secret, bytes) or len(secret) < 32:
             raise ValueError("Missing portal session secret")
         self.boundary, self.workflow, self.secret = boundary, workflow, secret
+        self.allow_uploads = allow_uploads
         super().__init__(address, Handler)
 
 
@@ -201,6 +202,11 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/match/style.css" and self.command == "GET" and not url.query:
                 return self.respond(200, STYLE, "text/css; charset=utf-8")
             self.identity = self.server.boundary.authenticate(self.headers)
+            if not self.server.allow_uploads:
+                if route != "/match" or self.command != "GET" or url.query:
+                    raise LookupError("Not found.")
+                return self.page("Google access confirmed",
+                    "<p>Your account can reach Resume Matcher. Uploads are not enabled.</p>")
             flow = self.server.workflow
             if self.command == "GET":
                 if route not in GET:

@@ -30,9 +30,11 @@ def from_private_config(config_path="/run/matcher/config.json", state_path="/sta
                               pins=state/"pins.sqlite", session_secret=sessions,
                               verify=google_token_verifier(GoogleCertificates()))
     boundary.init_pins()
+    allow_uploads = os.environ.get("MATCHER_ENABLE_UPLOADS") == "true"
     workspace = MatcherWorkflow(MatchQueue(state/"queue.sqlite"), ResumeMatcher, resolve_listing)
-    workspace.start()
-    return Portal(("0.0.0.0", 8308), boundary, workspace, forms)
+    if allow_uploads:
+        workspace.start()
+    return Portal(("0.0.0.0", 8308), boundary, workspace, forms, allow_uploads=allow_uploads)
 
 
 if __name__ == "__main__":

@@ -169,3 +169,13 @@ class TestPortal(unittest.TestCase):
         self.workflow.tick()
         self.assertEqual(self.selections,[RoleSearch("Backend Engineer","mid")])
         self.assertIn(b"Review your tailored draft",self.req(loc,1)[2])
+
+
+    def test_google_access_check_cannot_take_uploads(self):
+        self.portal.allow_uploads = False
+        self.assertEqual(self.req("/match")[0],403)
+        status,_,body=self.req("/match",1)
+        self.assertEqual(status,200)
+        self.assertIn(b"Google access confirmed",body)
+        self.assertNotIn(b'type="file"',body)
+        self.assertEqual(self.req("/match/start",1,method="POST",data=b"invalid")[0],404)

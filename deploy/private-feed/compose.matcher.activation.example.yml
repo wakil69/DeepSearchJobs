@@ -4,7 +4,7 @@
 services:
   feed:
     environment:
-      JOBS_ENABLE_MATCHER_LINK: "true"
+      JOBS_ENABLE_MATCHER_LINK: "${JOBS_ENABLE_MATCHER_LINK:-false}"
   auth:
     command:
       - --provider=google

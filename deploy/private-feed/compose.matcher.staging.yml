@@ -72,6 +72,8 @@ services:
 
   matcher-gateway:
     image: ${MATCHER_GATEWAY_IMAGE:?Set the verified gateway image}
+    environment:
+      MATCHER_ENABLE_UPLOADS: "${MATCHER_ENABLE_UPLOADS:-false}"
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
