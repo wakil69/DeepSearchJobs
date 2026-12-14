@@ -170,5 +170,9 @@ class ResumeMatcher:
     def original(self, resume_id):
         return self._request("GET", "/resumes?" + urlencode({"resume_id": require_id(resume_id)}))
 
+    def clear_workspace(self):
+        if self._request("DELETE", "/workspace", timeout=10).get("cleared") is not True:
+            raise MatcherUnavailable("Could not clear the private workspace")
+
     def delete(self, resume_id):
         return self._request("DELETE", "/resumes/" + require_id(resume_id))

@@ -3,13 +3,12 @@ import unittest
 
 from matcher_export import resume_pdf
 try:
-    import reportlab
     from pypdf import PdfReader
 except ImportError:
     PdfReader = None
 
 
-@unittest.skipUnless(PdfReader, "Install ReportLab and pypdf for the PDF assertions")
+@unittest.skipUnless(PdfReader, "Install pypdf for the PDF assertions")
 class ExportTest(unittest.TestCase):
     def test_reviewed_text_exports_without_html_markup_or_url_actions(self):
         pdf = resume_pdf({"personalInfo": {"name": "Synthetic Applicant", "location": "Bengaluru"},

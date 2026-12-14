@@ -1,35 +1,16 @@
 """Render an approved structured Resume Matcher document without a web UI."""
-from html import escape
-from io import BytesIO
+from textwrap import wrap
 import json
 import unicodedata
 
 
 def resume_pdf(doc):
-    from reportlab.lib.colors import HexColor
-    from reportlab.lib.pagesizes import A4
-    from reportlab.lib.styles import ParagraphStyle
-    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
-
     if not isinstance(doc, dict) or len(json.dumps(doc)) > 128000:
         raise ValueError("Resume export is too large or malformed")
     if doc.get("customSections"):
         raise ValueError("This layout does not export custom section types yet")
 
     story = []
-    styles = {
-        "name": ParagraphStyle("name", fontName="Helvetica-Bold", fontSize=24,
-                               leading=28, textColor=HexColor("#16261d"), spaceAfter=5),
-        "heading": ParagraphStyle("heading", fontName="Helvetica-Bold", fontSize=12,
-                                  leading=16, spaceBefore=12, spaceAfter=5, keepWithNext=True),
-        "entry": ParagraphStyle("entry", fontName="Helvetica-Bold", fontSize=10,
-                                leading=14, spaceBefore=5, keepWithNext=True),
-        "text": ParagraphStyle("text", fontName="Helvetica", fontSize=10,
-                               leading=14, spaceAfter=4),
-        "bullet": ParagraphStyle("bullet", fontName="Helvetica", fontSize=10,
-                                 leading=14, leftIndent=12, spaceAfter=3),
-    }
-
     def clean(value):
         if not isinstance(value, str):
             return ""
@@ -47,7 +28,7 @@ def resume_pdf(doc):
                 value.encode("cp1252")
             except UnicodeEncodeError:
                 raise ValueError("This layout currently requires Latin-script text") from None
-            story.append(Paragraph(escape(value, quote=False), styles[kind]))
+            story.append((kind, value))
 
     def join(values):
         return " · ".join(v for v in (clean(x) for x in values) if v)
@@ -97,8 +78,59 @@ def resume_pdf(doc):
             if values:
                 add(title, "heading")
                 add(values)
-    story.append(Spacer(1, 8))
-    buffer = BytesIO()
-    SimpleDocTemplate(buffer, pagesize=A4, leftMargin=48, rightMargin=48, topMargin=44,
-                      bottomMargin=42, title="Reviewed resume", author="").build(story)
-    return buffer.getvalue()
+    return _pdf(story)
+
+
+def _pdf(story):
+    # Only fixed PDF operators and encoded text. No images, markup, links,
+    # file loads, compressed objects, or third-party renderer are required.
+    styles = {
+        "name": ("F2", 23, 28, 10, 0),
+        "heading": ("F2", 13, 17, 13, 0),
+        "entry": ("F2", 10, 14, 6, 0),
+        "text": ("F1", 10, 14, 4, 0),
+        "bullet": ("F1", 10, 14, 1, 10),
+    }
+    pages = [[]]
+    y = 790
+    for kind, value in story:
+        font, size, leading, gap, inset = styles[kind]
+        lines = wrap(value, width=max(12, int((496 - inset) / size)),
+                     break_long_words=True, break_on_hyphens=False)
+        if y - gap - leading * min(len(lines), 2) < 60:
+            pages.append([])
+            y = 790
+        y -= gap
+        for line in lines:
+            if y < 56:
+                pages.append([])
+                y = 790
+            if len(pages) > 12:
+                raise ValueError("Export exceeds the 12-page layout limit")
+            raw = line.encode("cp1252").hex()
+            pages[-1].append(f"BT /{font} {size} Tf 0.11 0.17 0.13 rg 1 0 0 1 {48+inset} {y} Tm <{raw}> Tj ET")
+            y -= leading
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        ("<< /Type /Pages /Count " + str(len(pages)) + " /Kids [" +
+         " ".join(f"{5 + i*2} 0 R" for i in range(len(pages))) + "] >>").encode("ascii"),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
+    ]
+    for i, commands in enumerate(pages):
+        objects.append((f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+                        f"/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> "
+                        f"/Contents {6 + i*2} 0 R >>").encode("ascii"))
+        stream = ("\n".join(commands) + "\n").encode("ascii")
+        objects.append(f"<< /Length {len(stream)} >>\nstream\n".encode("ascii") +
+                       stream + b"endstream")
+    out = bytearray(b"%PDF-1.4\n")
+    index = [0]
+    for n, obj in enumerate(objects, 1):
+        index.append(len(out))
+        out += f"{n} 0 obj\n".encode("ascii") + obj + b"\nendobj\n"
+    pointer = len(out)
+    out += f"xref\n0 {len(index)}\n0000000000 65535 f \n".encode("ascii")
+    out += b"".join(f"{offset:010d} 00000 n \n".encode("ascii") for offset in index[1:])
+    out += (f"trailer\n<< /Size {len(index)} /Root 1 0 R >>\nstartxref\n{pointer}\n%%EOF\n").encode("ascii")
+    return bytes(out)
