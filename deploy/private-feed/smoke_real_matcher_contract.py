@@ -1,5 +1,6 @@
 """Private ASGI contract smoke. Never point DATA_DIR at an existing Matcher."""
 from io import BytesIO
+import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -84,6 +85,10 @@ def check():
                     linked = api.original(draft)["data"]
                     assert linked["parent_id"] == source
                     assert linked["processed_resume"]["personalInfo"]["name"] == name
+                    # Upstream's fetched display representation lazily adds
+                    # metadata; the saved immutable JSON must exactly match.
+                    assert linked["raw_resume"]["content_type"] == "json"
+                    assert json.loads(linked["raw_resume"]["content"]) == updated
                     approved.append((source, draft))
                 for client_idx, api in enumerate(slots):
                     other_source, other_draft = approved[1-client_idx]
