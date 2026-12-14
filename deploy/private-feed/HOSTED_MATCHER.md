@@ -148,3 +148,15 @@ Keeping the base Compose configuration unmodified permits rollback by
 restoring the previous feed/auth images and running the base configuration
 for only those two services. Recheck the live signed-out 403, signed-in feed,
 refresh, and internal route behavior before permitting uploads.
+
+## PDF upload profile
+
+The file picker accepts .pdf or .docx up to 2 MiB. PDF requires selectable
+text and at most five pages; scans, protected/interactive documents,
+excessive text and failed extraction are rejected rather than silently
+creating a draft from partial data. Extraction uses the already pinned
+PDFMiner package in a short-lived child process with CPU, memory and output
+limits inside the private worker. Only extracted text reaches the local
+model. PDF files go through the same approval and deletion flow as Word.
+The rollout only replaces idle Matcher gateway and worker containers. It
+does not replace Jobs, Google sign-in or the model.
