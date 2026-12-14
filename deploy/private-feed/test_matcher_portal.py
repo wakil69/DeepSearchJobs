@@ -12,7 +12,7 @@ from zipfile import ZipFile
 
 from pypdf import PdfReader
 from matcher_google import GoogleBoundary
-from matcher_listings import Listing
+from matcher_listings import Listing, RoleSearch
 from matcher_portal import Portal
 from matcher_queue import MatchQueue
 from matcher_upload_guard import DOC_MIME, DOC_NS, OPC_REL
@@ -78,9 +78,12 @@ class TestPortal(unittest.TestCase):
         self.boundary.init_pins()
         queue = MatchQueue(root/"queue", clock=lambda:self.now)
         queue.initialize()
-        self.workflow = MatcherWorkflow(queue, self.tenant.__getitem__,
-            lambda path: Listing("Backend developer", "Fixture Co.", "Python APIs", "https://example.test"),
-            clock=lambda:self.now, ttl=360)
+        self.selections = []
+        def listing(selection):
+            self.selections.append(selection)
+            return Listing("Backend developer", "Fixture Co.", "Python APIs", "https://example.test")
+        self.workflow = MatcherWorkflow(queue, self.tenant.__getitem__, listing,
+                                        clock=lambda:self.now, ttl=360)
         self.portal = Portal(("127.0.0.1",0), self.boundary, self.workflow,b"t"*32)
         thread = Thread(target=self.portal.serve_forever,daemon=True)
         thread.start()
@@ -104,17 +107,19 @@ class TestPortal(unittest.TestCase):
     def tokens(self, html):
         return re.findall(b'name="csrf" value="([^"]+)"',html)
 
-    def submit(self, user):
-        status, _, html = self.req("/match?" + urlencode({"listing":REF}),user)
+    def submit(self, user, *, auto=False):
+        view = {"role":"Backend Engineer","experience":"mid"} if auto else {"listing":REF}
+        status, _, html = self.req("/match?" + urlencode(view),user)
         self.assertEqual(status,200)
         csrf, = self.tokens(html)
         boundary = token_hex(15)
-        delimiter = "--" + boundary + "\r\n"
-        data = b"".join((delimiter.encode(), b'Content-Disposition: form-data; name="csrf"\r\n\r\n',
-                         csrf,b"\r\n",delimiter.encode(),b'Content-Disposition: form-data; name="listing"\r\n\r\n',
-                         REF.encode(),b"\r\n",delimiter.encode(),b'Content-Disposition: form-data; name="document"; filename="sample.docx"\r\nContent-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document\r\n\r\n',
-                         make_docx(),f"\r\n--{boundary}--\r\n".encode()))
-        status, location, _ = self.req("/match/start",user,method="POST",data=data,mime="multipart/form-data; boundary=" + boundary)
+        fields = [(x,v.encode()) for x,v in view.items()] + [("csrf",csrf),("document",make_docx())]
+        data = []
+        for key,value in fields:
+            filename = '; filename="sample.docx"' if key == "document" else ""
+            data.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"{filename}\r\n\r\n'.encode() + value + b"\r\n")
+        data.append(f"--{boundary}--\r\n".encode())
+        status, location, _ = self.req("/match/start",user,method="POST",data=b"".join(data),mime="multipart/form-data; boundary=" + boundary)
         self.assertEqual(status,303)
         return location
 
@@ -153,3 +158,11 @@ class TestPortal(unittest.TestCase):
         self.assertEqual(self.req(loc,1)[0],404)
         self.workflow.tick()
         self.assertNotIn("matcher-one", self.workflow.drafts)
+
+
+    def test_role_form_queues_draft_without_a_listing_page(self):
+        loc = self.submit(1, auto=True)
+        self.assertEqual(self.req(loc,1)[0],200)
+        self.workflow.tick()
+        self.assertEqual(self.selections,[RoleSearch("Backend Engineer","mid")])
+        self.assertIn(b"Review your tailored draft",self.req(loc,1)[2])
