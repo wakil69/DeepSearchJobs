@@ -62,3 +62,43 @@ and actual PDF render, and persistent account data quotas/deletion. Upstream's
 job-description router has no delete endpoint; the mock resume deletion is not
 a production data-erasure guarantee. Profile recovery, complete data deletion
 and the hosted UX are not claimed by this harness.
+
+## Backend-only candidate (December 14)
+
+The bundled Next frontend must not be used in this rollout. Its production
+dependency scan reported critical/high results, and the old Python lock also
+had matches. The replacement worker builds from the pinned upstream Git
+object, allows only health/upload/read/preview/approve/delete/job-upload,
+drops LiteLLM and uses one fixed internal Ollama destination. The generated
+44-distribution ARM lock had zero matches in an OSV batch on Dec 14. This
+is a time-bounded package check only, not an image audit or a security guarantee.
+The exact lock installed and passed local Mac ARM contract tests under the
+reduced routes. Windows/other environments were not tested.
+
+`matcher_runtime/prepare-worker-context <upstream-checkout> <new-context>`
+copies only pinned app source, the license and build inputs, not local
+configuration, keys or resumes. An isolated Linux ARM build and private model
+benchmark on the actual VPS are still required. Do not run the full upstream
+container, install globally, or prune unrelated Docker resources.
+
+The Google boundary uses Google's signature verifier and checked claims, plus
+a one-time pin to a single stable subject per private account slot. Wire it
+behind the existing signed-in proxy only after confirming the edge removes
+client Authorization, the proxy forwards only its verified Google ID token,
+and the gateway never forwards that token to workers. Use a private,
+cached CA-verified key transport and an independent session key. Expired
+OAuth tokens must fail closed; verify sign-in/refresh behavior before release.
+
+Smoke evidence: test-only RSA issuer fixture verifies signatures and rejects
+the wrong key/audience. Actual upstream DOCX conversion and approve/fetch were
+tested across separate worker databases using synthetic resumes and a simulated
+model result. The PDF exporter retrieves the approved document from the same
+account worker, checks its parent, and generates text-selectable Latin-script
+PDF locally; custom-section exports fail instead of silently dropping fields.
+
+Outstanding: wire the pending Jobs UI and Google gateway into the private
+routing, give each worker its own encrypted or access-controlled volume and
+network, constrain file parsing, implement complete deletion and bounded
+retention, and verify real model quality and latency (one at a time), the full
+two-account HTTP workflow, auth refresh, backups, and rollback in private
+staging. No real resume or private OAuth credentials were used in these tests.
