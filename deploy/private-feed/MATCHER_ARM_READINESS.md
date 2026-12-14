@@ -51,3 +51,16 @@ benchmark. It uses only synthetic input and the pinned upstream virtualenv. If
 using the tested model, make these operations background jobs rather than
 blocking the web request. Keep one in-flight inference on the VPS until its
 specific resource/latency measurements justify a higher limit.
+
+## First real VPS inference: baseline failed
+
+The pinned ARM64 local model and worker ran on an internal-only network with
+no published ports, no outbound model access, one CPU and 3 GiB for the model.
+The exact Qwen blob SHA-256 matched. Using an actual one-page synthetic DOCX
+and upstream parsing, the upload reported parsing failed after **121.6 seconds**,
+consistent with the adapter's 120-second model-call deadline. Tailoring was
+never reached. Observed model memory during the operation was 2.52 GiB; this is
+a sample, not a peak. The live Jobs auth and feed stayed up, and the unsigned
+route retained HTTP 403. The temporary runtime and synthetic data were removed.
+The production launch remains blocked; a shorter parser prompt is being
+benchmarked separately, not shipped.
