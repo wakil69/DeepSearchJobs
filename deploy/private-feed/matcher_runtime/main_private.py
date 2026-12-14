@@ -1,13 +1,16 @@
 """Only the fixed worker API consumed by the authenticated Jobs gateway."""
 import asyncio
+from uuid import uuid4
 from contextlib import asynccontextmanager
 
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, HTTPException
 from starlette.responses import JSONResponse
 from app.database import db
 from app.routers.jobs import router as jobs
 from app.routers import resumes as resume_routes
 from app.services.private_pdf import PDFRejected, extract_in_subprocess
+from app.services.private_grounded import grounded_order
+from app.schemas.models import ResumeData, ImproveResumeData, ImproveResumeResponse
 
 resumes = resume_routes.router
 original_parse_document = resume_routes.parse_document
@@ -23,6 +26,33 @@ async def bounded_document_parse(content, filename):
 
 
 resume_routes.parse_document = bounded_document_parse
+
+
+ordinary_preview = resume_routes._improve_preview_flow
+
+
+async def pdf_source_only_preview(*, request, resume, job, language, prompt_id):
+    if not str(resume.get("filename", "")).casefold().endswith(".pdf"):
+        return await ordinary_preview(request=request, resume=resume, job=job, language=language, prompt_id=prompt_id)
+    try:
+        if job.get("resume_id") != request.resume_id:
+            raise ValueError("Job is not linked to this resume")
+        selected = grounded_order(resume.get("processed_data"), resume.get("original_markdown"), job["content"])
+        reviewed = ResumeData.model_validate(selected)
+    except (ValueError, KeyError, AttributeError):
+        raise HTTPException(status_code=422, detail="Source wording could not be verified.") from None
+    digest = resume_routes._hash_improved_data(reviewed.model_dump())
+    if not db.update_job(request.job_id, {"preview_hash": digest, "preview_hashes": {prompt_id: digest},
+                                         "preview_prompt_id": prompt_id}):
+        raise HTTPException(status_code=422, detail="Preview could not be saved.")
+    ident = str(uuid4())
+    return ImproveResumeResponse(request_id=ident, data=ImproveResumeData(
+        request_id=ident, resume_id=None, job_id=request.job_id,
+        resume_preview=reviewed, improvements=[]))
+
+
+resume_routes._improve_preview_flow = pdf_source_only_preview
+
 
 ALLOWED = {
     ("/jobs/upload", frozenset({"POST"})),

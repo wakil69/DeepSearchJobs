@@ -46,6 +46,32 @@ class PDFInputTest(unittest.TestCase):
             self.assertEqual(response.status_code,200,response.text)
             self.assertEqual(response.json()["processing_status"],"ready")
             self.assertIn("Pat Example",parse.call_args.args[0])
+            source = response.json()["resume_id"]
+            job_upload = client.post("/api/v1/jobs/upload",json={"resume_id":source,
+                   "job_descriptions":["Must have Python and pytest. Kubernetes is desirable."]})
+            job_id = job_upload.json()["job_id"][0]
+            with patch("app.main.ordinary_preview",new=AsyncMock(side_effect=AssertionError("No model rewrite for PDF"))):
+                preview = client.post("/api/v1/resumes/improve/preview",json={"resume_id":source,"job_id":job_id})
+            self.assertEqual(preview.status_code,200,preview.text)
+            reviewed = preview.json()["data"]["resume_preview"]
+            self.assertNotIn("Kubernetes",str(reviewed))
+            with patch.object(resumes,"_generate_auxiliary_messages",AsyncMock(return_value=(None,None,None,[]))):
+                confirmation = client.post("/api/v1/resumes/improve/confirm",json={"resume_id":source,"job_id":job_id,
+                                      "improved_data":reviewed,"improvements":[]})
+            self.assertEqual(confirmation.status_code,200,confirmation.text)
+            self.assertTrue(confirmation.json()["data"]["resume_id"])
             other=client.post("/api/v1/resumes/upload",files={"file":("resume.pdf",resume_pdf({"personalInfo":{"name":"A"}}),"application/pdf")})
             self.assertEqual(other.status_code,422)
             self.assertEqual(parse.await_count,1)
+
+
+    def test_unattested_claims_are_rejected_not_spliced_into_pdf_draft(self):
+        from copy import deepcopy
+        from app.services.private_grounded import grounded_order
+        from app.services.private_pdf import extract_visible_text
+        text = extract_visible_text(resume_pdf(SAMPLE))
+        bad=deepcopy(SAMPLE)
+        bad["additional"]={"technicalSkills":["Kubernetes"]}
+        with self.assertRaises(ValueError):
+            grounded_order(bad,text,"Kubernetes")
+        self.assertEqual(grounded_order(SAMPLE,text,"Kubernetes"),SAMPLE)
