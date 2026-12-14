@@ -1,4 +1,5 @@
 import email.message
+import json
 from http.client import HTTPConnection
 from io import BytesIO
 from pathlib import Path
@@ -45,7 +46,9 @@ class FixtureWorker:
         assert source.startswith("1" + self.label) and job.startswith("2" + self.label)
         assert review["personalInfo"]["name"] == "Fictional Applicant " + self.label
         draft = f"3{self.label}111111-1111-1111-1111-111111111111"
-        self.records[draft] = {"parent_id": source, "processed_resume": review}
+        self.records[draft] = {"resume_id":draft,"parent_id": source,
+                               "raw_resume":{"content_type":"json","content":json.dumps(review)},
+                               "processed_resume": {**review,"sectionMeta":[{"displayName":"Added by read view"}]}}
         return {"data":{"resume_id":draft}}
 
     def original(self, approved):

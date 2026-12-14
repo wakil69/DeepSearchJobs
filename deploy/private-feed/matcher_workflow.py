@@ -6,6 +6,8 @@ the worker receives document data; the listing loader receives only a public
 job reference. Never expose this class without the authenticated gateway.
 """
 from copy import deepcopy
+import json
+import logging
 from dataclasses import dataclass
 from secrets import token_hex
 from threading import Event, RLock, Thread
@@ -15,6 +17,8 @@ from matcher_adapter import MatcherUnavailable, SLOTS, require_id
 from matcher_listings import RoleSearch
 from matcher_queue import QueueFull
 from matcher_upload_guard import check_text_docx
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -165,14 +169,18 @@ class MatcherWorkflow:
             if claim.operation == "preview":
                 draft.state = "matching"
         success = False
+        phase = "load_worker"
         try:
             worker = self.engine(draft.slot)
             if claim.operation == "preview":
+                phase = "resolve_listing"
                 listing = self.listing_loader(ref)
+                phase = "parse_document"
                 upload = worker.upload(document, "docx")
                 if upload.get("processing_status") != "ready":
                     raise MatcherUnavailable("Could not parse the document.")
                 source = require_id(upload.get("resume_id"))
+                phase = "generate_preview"
                 job, result = worker.preview(source, listing.description)
                 parsed = result.get("data", {}).get("resume_preview")
                 if not isinstance(parsed, dict) or not parsed.get("personalInfo", {}).get("name"):
@@ -182,10 +190,17 @@ class MatcherWorkflow:
                         draft.listing, draft.source, draft.job, draft.review = listing, source, job, parsed
                         draft.state = "review"
             elif claim.operation == "approve":
+                phase = "confirm_reviewed_snapshot"
                 response = worker.confirm(draft.source, draft.job, review)
                 approved = require_id(response.get("data", {}).get("resume_id"))
+                phase = "verify_saved_snapshot"
                 linked = worker.original(approved).get("data", {})
-                if linked.get("parent_id") != draft.source or linked.get("processed_resume") != review:
+                raw = linked.get("raw_resume", {})
+                # The fetch view lazily adds display-section metadata. Compare
+                # the persisted reviewed JSON rather than its UI-normalized
+                # presentation; do not accept differences in reviewed fields.
+                if (linked.get("resume_id") != approved or linked.get("parent_id") != draft.source
+                        or raw.get("content_type") != "json" or json.loads(raw.get("content", "")) != review):
                     raise MatcherUnavailable("Saved document did not match the reviewed draft")
                 with self.lock:
                     if draft.state != "erasing":
@@ -194,6 +209,8 @@ class MatcherWorkflow:
                 raise MatcherUnavailable("Unsupported operation")
             success = True
         except (OSError, ValueError, TypeError, AttributeError, KeyError):
+            # Log only the fixed phase, never document text or provider errors.
+            logger.warning("Matcher operation failed (%s)", phase)
             with self.lock:
                 if draft.state != "erasing":
                     draft.state = "failed"
