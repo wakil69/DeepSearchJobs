@@ -93,6 +93,15 @@ def explicitly_india(job):
     countries = {tag.strip().casefold() for tag in restrictions if isinstance(tag, str)}
     return bool(countries & {"india", "ind", "in"}) and not (countries & {"worldwide", "global", "anywhere"})
 
+LISTING_PATH = re.compile(r"/companies/[a-z0-9](?:[a-z0-9-]{0,99})/jobs/[a-z0-9](?:[a-z0-9-]{0,159})\Z")
+ORIGIN = "https://himalayas.app"
+
+def listing_ref(guid):
+    if not isinstance(guid, str) or not guid.startswith(ORIGIN):
+        return None
+    path = guid[len(ORIGIN):]
+    return path if LISTING_PATH.fullmatch(path) else None
+
 def row(job):
     if not explicitly_india(job):
         return ""
@@ -116,7 +125,9 @@ def row(job):
     posted = ""
     if type(published) in (int, float) and 0 < published < 4102444800:
         posted = " · " + datetime.fromtimestamp(published, timezone.utc).strftime("%d %b %Y")
-    return f'<article><div><h2>{title}</h2><p>{company} · {kind}{posted}</p><p>{loc} · {experience_text}</p></div><a href="{escape(href, quote=True)}" target="_blank" rel="noopener noreferrer">View listing ↗</a></article>'
+    ref = listing_ref(job.get("guid")) if MATCHER_LINK else None
+    tailor = f'<a href="/match?{escape(urlencode({"listing": ref}), quote=True)}">Tailor résumé for this job</a>' if ref else ""
+    return f'<article><div><h2>{title}</h2><p>{company} · {kind}{posted}</p><p>{loc} · {experience_text}</p></div><div class="actions"><a href="{escape(href, quote=True)}" target="_blank" rel="noopener noreferrer">View listing ↗</a>{tailor}</div></article>'
 
 def shell(q, body, experience=""):
     options = "".join(
@@ -124,37 +135,17 @@ def shell(q, body, experience=""):
         for key, (label, _) in EXPERIENCE.items()
     )
     logout = "<p><a href=\"/oauth2/sign_out?rd=/oauth2/sign_in\">Sign out</a></p>" if SIGN_OUT else ""
-    matcher_url = "/match?" + urlencode({"role": q, "experience": experience})
-    matcher = ""
-    matcher_script = ""
-    if MATCHER_LINK:
-        matcher = (
-            '<section class="resume-card" aria-labelledby="resume-card-title">'
-            '<h2 id="resume-card-title">Prepare a résumé for this search</h2>'
-            '<p>Upload a PDF with selectable text (up to 5 pages and 2 MB). '
-            'We’ll pick an open India-eligible role and prepare a draft for your review.</p>'
-            '<form id="jobs-pdf-upload" class="jobs-pdf" action="/match/start" method="post" enctype="multipart/form-data">'
-            '<input type="hidden" name="csrf" value="">'
-            f'<input type="hidden" name="role" value="{escape(q,quote=True)}">'
-            f'<input type="hidden" name="experience" value="{escape(experience,quote=True)}">'
-            '<div><label for="jobs-resume-pdf">Résumé PDF</label>'
-            '<input id="jobs-resume-pdf" type="file" name="document" accept=".pdf,application/pdf" required></div>'
-            '<button type="submit" disabled>Prepare draft</button>'
-            '</form><p id="jobs-pdf-status" role="status" aria-live="polite"></p>'
-            f'<p><a href="{escape(matcher_url,quote=True)}">Open Resume Matcher</a> to upload Word or manage your draft.</p>'
-            '</section>')
-        matcher_script = '<script src="/jobs-upload.js" defer></script>'
+    matcher = ('<section class="resume-card"><p>Choose <strong>Tailor résumé for this job</strong> on a listing. '
+               'The draft is written against that job’s description only. '
+               '<a href="/match">Open your current draft</a></p></section>') if MATCHER_LINK else ""
     return f'''<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">
 <title>DeepSearchJobs · Private feed mode</title>
 <style>
 *{{box-sizing:border-box}}body{{margin:0;background:#f7f6f1;color:#1f2923;font:16px/1.5 system-ui,sans-serif}}main{{max-width:820px;margin:auto;padding:32px 18px 60px}}header{{padding-bottom:16px;border-bottom:1px solid #cdd4cb}}h1{{font-size:clamp(30px,6vw,52px);letter-spacing:-.04em;margin:.12em 0}}header p{{margin:.2em 0}}.eyebrow{{font-size:.8rem;text-transform:uppercase;letter-spacing:.12em}}form{{display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,max-content) auto;gap:10px;margin:20px 0 6px;align-items:end}}form label{{display:block;font-size:.85rem;font-weight:600;margin-bottom:4px}}input,select{{width:100%;min-width:0;background:white;border:1px solid #707d72;padding:11px;font:inherit;border-radius:6px}}button{{border:0;background:#254c38;color:white;border-radius:6px;padding:11px 16px;font:inherit}}a{{color:#254c38;text-underline-offset:3px}}article{{padding:14px 0;border-bottom:1px solid #cdd4cb;display:flex;justify-content:space-between;align-items:center;gap:16px}}article h2{{font-size:1.05rem;margin:0}}article p{{margin:.12em 0;color:#45524a;font-size:.9rem}}article a{{white-space:nowrap}}nav{{display:flex;gap:16px;margin-top:18px}}.filter-note{{margin:0 0 18px;color:#45524a;font-size:.85rem}}@media(max-width:490px){{form{{grid-template-columns:minmax(0,1fr) auto}}form>div:first-child{{grid-column:1/-1}}article{{align-items:flex-start;flex-direction:column;gap:6px}}}}
 .resume-card{{margin:20px 0 24px;padding:16px 18px;border:1px solid #cdd4cb;border-radius:8px;background:#fffdf8}}
-.resume-card h2{{margin:0;font-size:1.15rem}}.resume-card p{{font-size:.92rem;margin:6px 0;color:#45524a}}
-form.jobs-pdf{{grid-template-columns:minmax(0,1fr) auto;margin:12px 0;gap:10px}}
-form.jobs-pdf>div:first-of-type{{grid-column:auto;min-width:0}}
-form.jobs-pdf button:disabled{{opacity:.55}}@media(max-width:490px){{form.jobs-pdf{{grid-template-columns:1fr}}}}
-</style>{matcher_script}</head><body><main><header><p class="eyebrow">Private feed mode</p><h1>DeepSearchJobs</h1>
+.resume-card p{{font-size:.92rem;margin:0;color:#45524a}}.actions{{display:flex;flex-direction:column;align-items:flex-end;gap:4px}}@media(max-width:490px){{.actions{{align-items:flex-start}}}}
+</style></head><body><main><header><p class="eyebrow">Private feed mode</p><h1>DeepSearchJobs</h1>
 <p>Remote roles explicitly open to India in the <a href="https://himalayas.app/jobs">Himalayas</a> feed. Worldwide and unlabelled roles are hidden. Confirm location and time-zone requirements with the employer before applying.</p>{logout}</header>
 <form action="/jobs" method="get">
 <div><label for="q">Search roles</label><input id="q" name="q" value="{escape(q,quote=True)}" maxlength="80" placeholder="AI Engineer"></div>
@@ -162,7 +153,6 @@ form.jobs-pdf button:disabled{{opacity:.55}}@media(max-width:490px){{form.jobs-p
 <p class="filter-note" id="experience-note">Uses levels listed by Himalayas, not a minimum number of years. Choose Any level to include unlabelled jobs.</p>
 {matcher}{body}</main></body></html>'''
 
-JOBS_UPLOAD_JS = '(() => {\n  const form = document.querySelector("#jobs-pdf-upload");\n  if (!form) return;\n  const submit = form.querySelector("button[type=submit]");\n  const status = document.querySelector("#jobs-pdf-status");\n  const input = form.querySelector("input[type=file]");\n  let busy = false;\n  submit.disabled = false;\n  form.addEventListener("submit", async (event) => {\n    event.preventDefault();\n    if (busy || !form.reportValidity()) return;\n    const [file] = input.files;\n    if (!file || !/\\.pdf$/i.test(file.name) || !file.size || file.size > 2097152) {\n      status.textContent = "Choose a PDF file up to 2 MB.";\n      return;\n    }\n    busy = true;\n    submit.disabled = true;\n    status.textContent = "Starting your draft…";\n    try {\n      const role = form.elements.namedItem("role").value;\n      const experience = form.elements.namedItem("experience").value;\n      const params = new URLSearchParams({role, experience});\n      const response = await fetch("/match?" + params, {\n        headers: {"Accept": "text/html"}, credentials: "same-origin",\n        cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(10000)\n      });\n      if (response.type === "opaqueredirect" || response.status === 303) {\n        status.textContent = "Open Resume Matcher below to continue your existing draft or sign in.";\n        busy = false;\n        submit.disabled = false;\n        return;\n      }\n      if (!response.ok || !response.headers.get("Content-Type")?.startsWith("text/html")) {\n        throw new Error("Upload session unavailable");\n      }\n      // Read only the session token from the same-origin form. Returned nodes\n      // are inert and are never inserted into the Jobs page or displayed.\n      const template = new DOMParser().parseFromString(await response.text(), "text/html");\n      const csrf = template.querySelector(\'form[action="/match/start"] input[name="csrf"]\')?.value;\n      if (typeof csrf !== "string" || !/^[A-Za-z0-9_-]{43}=$/.test(csrf)) throw new Error("Upload session unavailable");\n      form.elements.namedItem("csrf").value = csrf;\n      HTMLFormElement.prototype.submit.call(form);\n    } catch {\n      busy = false;\n      submit.disabled = false;\n      status.textContent = "Couldn’t start the upload. Try again or open Resume Matcher below.";\n    }\n  });\n})();'.encode('utf-8')
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -178,8 +168,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
-        script_policy = " script-src 'self'; connect-src 'self';" if MATCHER_LINK else ""
-        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline';" + script_policy + " form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Robots-Tag", "noindex, nofollow")
         self.send_header("Referrer-Policy", "no-referrer")
@@ -193,8 +182,6 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         if url.path == "/health":
             return self.send_body(200, b"ok", "text/plain")
-        if url.path == "/jobs-upload.js" and not url.query and MATCHER_LINK:
-            return self.send_body(200, JOBS_UPLOAD_JS, "text/javascript; charset=utf-8")
         if url.path not in {"/", "/jobs"}:
             return self.send_body(404, b"Not found", "text/plain")
         args = parse_qs(url.query, max_num_fields=12) if url.query.count("&") < 12 else {}

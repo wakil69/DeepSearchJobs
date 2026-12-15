@@ -9,12 +9,13 @@ from urllib.parse import urlencode
 
 from matcher_adapter import ResumeMatcher
 from matcher_google import GoogleBoundary
-from matcher_listings import Listing, RoleSearch
+from matcher_listings import Listing
 from matcher_portal import Portal
 from matcher_queue import MatchQueue
 from matcher_workflow import MatcherWorkflow
 
 CLIENT="fixture.apps.googleusercontent.com"
+REF="/companies/fictional-hiring-lab/jobs/backend-engineer"
 TOKENS={1:"aaa.bbb.ccc",2:"ddd.eee.fff"}
 ACCOUNTS={f"fictional{i}@example.test":slot for i,slot in enumerate(("matcher-one","matcher-two"),1)}
 
@@ -25,7 +26,7 @@ def verify(token, audience):
             "email":f"fictional{owner}@example.test","email_verified":True}
 
 def listing(selection):
-    assert isinstance(selection,RoleSearch) and selection.role=="Backend Engineer"
+    assert selection==REF
     return Listing("Backend Engineer","Fictional Hiring Lab",
                 "Fictional Bengaluru software engineering role. Essential: Python, PostgreSQL, pytest. Nice to have: Kubernetes and Terraform.",
                 "https://example.test/fictional-role")
@@ -54,10 +55,10 @@ def req(path, owner, method="GET", body=None, ctype=None):
         conn.close()
 
 def submit(owner):
-    status,_,html=req("/match",owner)
-    assert status==200 and b"Find a job and prepare a draft" in html
+    status,_,html=req("/match?"+urlencode({"listing":REF}),owner)
+    assert status==200 and b"Tailor your r" in html
     csrf,=re.findall(b'name="csrf" value="([^"]+)"',html)
-    fields={"csrf":csrf,"role":b"Backend Engineer","experience":b"mid","document":Path(f"/fixture/resume{owner}.docx").read_bytes()}
+    fields={"csrf":csrf,"listing":REF.encode(),"document":Path(f"/fixture/resume{owner}.docx").read_bytes()}
     boundary=token_hex(16)
     body=[]
     for name,val in fields.items():
@@ -105,4 +106,4 @@ for owner,path,other in ((1,one,two),(2,two,one)):
     assert post("/match/erase",owner,path,erase)==200
     assert req(path,owner)[0]==404
     print(f"Account {owner}: actual review, approval, PDF, and deletion passed",flush=True)
-print("PASS private ARM automatic draft to PDF, two tenants; Google authorization simulated",flush=True)
+print("PASS private ARM chosen-listing draft to PDF, two tenants; Google authorization simulated",flush=True)

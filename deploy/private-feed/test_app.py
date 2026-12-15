@@ -79,17 +79,17 @@ class ExperienceTests(unittest.TestCase):
             thread.join()
 
 
-class InlinePDFTest(unittest.TestCase):
-    def test_enabled_pdf_form_preserves_filters_and_posts_to_matcher(self):
+class TailorLinkTest(unittest.TestCase):
+    def test_each_india_listing_links_the_matcher_to_that_job_only(self):
         import app
         from unittest.mock import patch
+        job = {"guid":"https://himalayas.app/companies/fixture/jobs/backend-role","locationRestrictions":["India"],
+               "applicationLink":"https://example.test/apply","title":"Backend","companyName":"Fixture"}
         with patch.object(app,"MATCHER_LINK",True):
-            html=app.shell('AI "Platform"',"<p>Jobs here</p>","mid")
-        self.assertIn('id="jobs-pdf-upload"',html)
-        self.assertIn('action="/match/start"',html)
-        self.assertIn('name="role" value="AI &quot;Platform&quot;"',html)
-        self.assertIn('name="experience" value="mid"',html)
-        self.assertIn('accept=".pdf,application/pdf"',html)
-        self.assertIn('/jobs-upload.js',html)
+            self.assertIn('href="/match?listing=%2Fcompanies%2Ffixture%2Fjobs%2Fbackend-role">Tailor résumé for this job',app.row(job))
+            self.assertNotIn("/match?",app.row({**job,"guid":"https://example.test/companies/fixture/jobs/backend-role"}))
+            html = app.shell("AI","","mid")
+            self.assertNotIn("/match/start",html)
+            self.assertNotIn("<script",html)
         with patch.object(app,"MATCHER_LINK",False):
-            self.assertNotIn('id="jobs-pdf-upload"',app.shell("Engineer","",""))
+            self.assertNotIn("/match",app.row(job)+app.shell("Engineer","",""))

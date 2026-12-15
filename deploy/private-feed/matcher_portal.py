@@ -9,8 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 from matcher_adapter import csrf_token, verify_csrf
 from matcher_pdf_sections import source_pdf_sections
 from matcher_pdf_layout import arranged_pdf_layout
-from app import EXPERIENCE
-from matcher_listings import PATH, RoleSearch
+from matcher_listings import ORIGIN, PATH
 from matcher_queue import QueueFull
 from matcher_upload_guard import COMPRESSED
 
@@ -108,7 +107,7 @@ class Handler(BaseHTTPRequestHandler):
             fields = {}
             for part in msg.iter_parts():
                 key = part.get_param("name", header="Content-Disposition")
-                if (part.is_multipart() or part.defects or key not in {"csrf", "listing", "role", "experience", "document"}
+                if (part.is_multipart() or part.defects or key not in {"csrf", "listing", "document"}
                         or key in fields or part.get_content_disposition() != "form-data"
                         or part.get_all("Content-Transfer-Encoding")):
                     raise ValueError("Invalid upload field.")
@@ -131,7 +130,7 @@ class Handler(BaseHTTPRequestHandler):
             if any(len(v) != 1 for v in pairs.values()):
                 raise ValueError("Invalid form.")
             fields = {k: v[0] for k, v in pairs.items()}
-        allowed = ({"csrf", "listing", "document", "kind"}, {"csrf", "role", "experience", "document", "kind"}) if upload else ({"csrf", "draft"},)
+        allowed = ({"csrf", "listing", "document", "kind"},) if upload else ({"csrf", "draft"},)
         if set(fields) not in allowed:
             raise ValueError("Invalid form fields.")
         if not verify_csrf(fields["csrf"], self.server.secret, self.identity.key, route, self.identity.session):
@@ -152,7 +151,8 @@ class Handler(BaseHTTPRequestHandler):
                          if draft.get("has_original_pdf") else "")
         if state in {"queued", "matching", "approving"}:
             return self.page("Working on your draft",
-                '<p>This usually takes a few minutes. You can come back to this page.</p>'
+                f'<p>Tailoring for <a href="{escape(ORIGIN + draft["listing_ref"], quote=True)}" target="_blank" rel="noopener noreferrer">the job you chose ↗</a>. '
+                'This usually takes a few minutes. You can come back to this page.</p>'
                 f'<p><a href="{link}">Refresh status</a></p>' + erase)
         if state == "unreadable":
             return self.page("Couldn’t read the résumé",
@@ -162,10 +162,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.page("Couldn’t finish this draft",
                 "<p>Delete this attempt and try another PDF or Word file. Nothing was sent to an employer.</p>" + erase)
         listing = draft["listing"]
-        summary = f"<p>{escape(listing.title)} · {escape(listing.company)}<br><small>Listing from Himalayas</small></p>"
+        summary = (f"<p>Tailored for <strong>{escape(listing.title)}</strong> · {escape(listing.company)}<br>"
+                   "<small>Listing from Himalayas. Use this draft for this job only.</small></p>")
         if state == "approved":
             return self.page("Your draft is approved", summary +
-                f'<p><a class="button" href="/match/pdf?draft={ident}">Download tailored PDF</a></p>' + original_link + erase)
+                f'<p><a class="button" href="/match/pdf?draft={ident}">Download tailored PDF</a>'
+                f'<a href="{escape(listing.apply_url, quote=True)}" target="_blank" rel="noopener noreferrer">Apply for this job ↗</a></p>'
+                + original_link + erase)
         review = draft["review"]
         info = review.get("personalInfo", {})
         sections = [f'<section><h2>{escape(info.get("name", ""))}</h2>']
@@ -244,33 +247,28 @@ class Handler(BaseHTTPRequestHandler):
                 if route not in GET:
                     raise LookupError("Not found.")
                 if route == "/match":
+                    ref = self.only_query(url.query, "listing") if url.query else None
+                    if ref is not None and not PATH.fullmatch(ref):
+                        raise ValueError("Choose an India-eligible Jobs listing.")
                     current = flow.current(self.identity)
                     if current:
-                        return self.respond(303, b"", location=f"/match/draft?draft={current}")
-                    selections = parse_qs(url.query, keep_blank_values=True, strict_parsing=True, max_num_fields=2)
-                    if not selections or set(selections) == {"role", "experience"}:
-                        if any(len(x) != 1 for x in selections.values()):
-                            raise ValueError("Invalid selection.")
-                        saved_role = selections.get("role", [""])[0]
-                        saved_level = selections.get("experience", [""])[0]
-                        if selections:
-                            RoleSearch(saved_role, saved_level)
-                        items = '<option value="">Any experience</option>' + "".join(
-                            f'<option value="{escape(k)}"{" selected" if k == saved_level else ""}>{escape(v[0])}</option>' for k,v in EXPERIENCE.items())
-                        controls = (
-                            f'<label for="role">Target role</label><input id="role" name="role" maxlength="100" required value="{escape(saved_role,quote=True)}" placeholder="AI Infrastructure Engineer">'
-                            '<label for="experience">Experience level</label><select id="experience" name="experience">' + items + '</select>'
-                            '<label for="resume">Your base résumé</label><input id="resume" type="file" name="document" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required>'
-                        )
-                        return self.page("Find a job and prepare a draft",
-                            '<p>Choose a role and upload your base résumé. I’ll prepare one draft for an open India-eligible result without you opening a listing.</p>'
-                            f"<p>{LIMITED}</p>" + self.form("/match/start","Find a job and draft",inner=controls,multipart=True) +
-                            '<p><a href="/jobs">Browse listings instead</a></p>')
-                    ref = self.only_query(url.query, "listing")
-                    if not PATH.fullmatch(ref):
-                        raise ValueError("Choose an India-eligible Jobs listing.")
+                        held = flow.inspect(self.identity, current)
+                        if ref is None or ref == held["listing_ref"]:
+                            return self.respond(303, b"", location=f"/match/draft?draft={current}")
+                        # One draft per account: never reuse a draft made for another job.
+                        return self.page("You have a draft for another job",
+                            f'<p>Your current draft was made for <a href="{escape(ORIGIN + held["listing_ref"], quote=True)}" '
+                            'target="_blank" rel="noopener noreferrer">a different listing</a>. '
+                            'Delete it before tailoring your résumé for this job.</p>'
+                            f'<p><a class="button" href="/match/draft?draft={current}">Open current draft</a></p>', 409)
+                    if ref is None:
+                        return self.page("Choose a job first",
+                            '<p>Open the Jobs list and choose <strong>Tailor résumé for this job</strong> on the listing you want to apply for.</p>'
+                            '<p><a class="button" href="/jobs">Browse India jobs</a></p>')
                     controls = '<label for="resume">Your résumé</label><input id="resume" type="file" name="document" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required>'
-                    return self.page("Tailor your résumé", f"<p>{LIMITED}</p>" +
+                    return self.page("Tailor your résumé for this job",
+                        f'<p><a href="{escape(ORIGIN + ref, quote=True)}" target="_blank" rel="noopener noreferrer">View the job you chose ↗</a></p>'
+                        f"<p>{LIMITED}</p>" +
                         self.form("/match/start", "Create a draft", fields={"listing":ref}, inner=controls, multipart=True))
                 ident = self.only_query(url.query, "draft")
                 if not DRAFT.fullmatch(ident):
@@ -284,13 +282,9 @@ class Handler(BaseHTTPRequestHandler):
                 raise LookupError("Not found.")
             fields = self.read_form(route)
             if route == "/match/start":
-                if "listing" in fields:
-                    selection = fields["listing"]
-                    if not PATH.fullmatch(selection):
-                        raise ValueError("Choose an India-eligible Jobs listing.")
-                else:
-                    selection = RoleSearch(fields["role"], fields["experience"])
-                ident = flow.submit(self.identity, fields["document"], selection, kind=fields["kind"])
+                if not PATH.fullmatch(fields["listing"]):
+                    raise ValueError("Choose an India-eligible Jobs listing.")
+                ident = flow.submit(self.identity, fields["document"], fields["listing"], kind=fields["kind"])
                 return self.respond(303,b"",location=f"/match/draft?draft={ident}")
             ident = fields["draft"]
             if not DRAFT.fullmatch(ident):

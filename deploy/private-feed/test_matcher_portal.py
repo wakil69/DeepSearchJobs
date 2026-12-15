@@ -14,7 +14,7 @@ from zipfile import ZipFile
 from pypdf import PdfReader
 from matcher_google import GoogleBoundary
 from matcher_export import resume_pdf
-from matcher_listings import Listing, RoleSearch
+from matcher_listings import Listing
 from matcher_portal import Portal
 from matcher_queue import MatchQueue
 from matcher_upload_guard import DOC_MIME, DOC_NS, OPC_REL
@@ -111,8 +111,8 @@ class TestPortal(unittest.TestCase):
     def tokens(self, html):
         return re.findall(b'name="csrf" value="([^"]+)"',html)
 
-    def submit(self, user, *, auto=False, kind="docx"):
-        view = {"role":"Backend Engineer","experience":"mid"} if auto else {"listing":REF}
+    def submit(self, user, *, kind="docx", ref=REF):
+        view = {"listing":ref}
         status, _, html = self.req("/match?" + urlencode(view),user)
         self.assertEqual(status,200)
         csrf, = self.tokens(html)
@@ -164,13 +164,30 @@ class TestPortal(unittest.TestCase):
         self.assertNotIn("matcher-one", self.workflow.drafts)
 
 
-    def test_role_form_queues_draft_without_a_listing_page(self):
-        loc = self.submit(1, auto=True)
-        self.assertEqual(self.req(loc,1)[0],200)
+    def test_draft_is_made_for_the_chosen_listing_only(self):
+        self.assertIn(b"Choose a job first",self.req("/match",1)[2])
+        self.assertEqual(self.req("/match?role=Backend",1)[0],400)
+        loc = self.submit(1)
+        self.assertIn(b"the job you chose",self.req(loc,1)[2])
         self.workflow.tick()
-        self.assertEqual(self.selections,[RoleSearch("Backend Engineer","mid")])
-        self.assertIn(b"Review your tailored draft",self.req(loc,1)[2])
+        self.assertEqual(self.selections,[REF])
+        self.assertEqual(self.req("/match?" + urlencode({"listing":REF}),1)[1],loc)
+        status,_,html = self.req("/match?" + urlencode({"listing":REF + "-other"}),1)
+        self.assertEqual(status,409)
+        self.assertIn(b"draft for another job",html)
+        self.assertNotIn(b'type="file"',html)
+        _,_,html = self.req(loc,1)
+        self.assertIn(b"Tailored for <strong>Backend developer</strong>",html)
+        approve,_ = self.tokens(html)
+        self.post("/match/approve",1,approve,loc.split("=")[1])
+        self.workflow.tick()
+        self.assertIn(b'href="https://example.test" target="_blank" rel="noopener noreferrer">Apply for this job',self.req(loc,1)[2])
 
+    def test_pdf_queues_for_the_chosen_listing(self):
+        loc = self.submit(1, kind="pdf")
+        self.workflow.tick()
+        self.assertEqual(self.selections,[REF])
+        self.assertIn(b"Review your tailored draft",self.req(loc,1)[2])
 
     def test_google_access_check_cannot_take_uploads(self):
         self.portal.allow_uploads = False
@@ -182,14 +199,8 @@ class TestPortal(unittest.TestCase):
         self.assertEqual(self.req("/match/start",1,method="POST",data=b"invalid")[0],404)
 
 
-    def test_pdf_queues_without_opening_a_listing(self):
-        loc = self.submit(1, auto=True, kind="pdf")
-        self.workflow.tick()
-        self.assertEqual(self.selections,[RoleSearch("Backend Engineer","mid")])
-        self.assertIn(b"Review your tailored draft",self.req(loc,1)[2])
-
     def test_original_pdf_is_exact_and_account_private(self):
-        loc = self.submit(1, auto=True, kind="pdf")
+        loc = self.submit(1, kind="pdf")
         original = loc.replace("/draft","/original")
         status,_,data = self.req(original,1)
         self.assertEqual(status,200)

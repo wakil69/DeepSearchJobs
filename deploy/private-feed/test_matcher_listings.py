@@ -42,21 +42,3 @@ class ListingTest(unittest.TestCase):
             self.assertIsNone(listing_ref(denied))
             with self.assertRaises(ValueError):
                 load_listing(denied, transport=dont_connect)
-
-
-    def test_automatic_draft_skips_ineligible_and_closed_listings(self):
-        from matcher_listings import RoleSearch, resolve_listing
-        def searcher(role, page, experience):
-            self.assertEqual((role,page,experience),("AI Engineer",1,"mid"))
-            return {"jobs":[{"guid":ORIGIN + REF + "-worldwide","locationRestrictions":["Worldwide"]},
-                            {"guid":ORIGIN + REF + "-closed","locationRestrictions":["India"]},
-                            {"guid":ORIGIN + REF,"locationRestrictions":["India"]}]}
-        paths = []
-        def opener(path):
-            paths.append(path)
-            if path.endswith("-closed"):
-                raise ValueError("closed")
-            return self.load()
-        chosen = resolve_listing(RoleSearch("AI Engineer","mid"),searcher=searcher,opener=opener)
-        self.assertEqual(chosen.title,"Backend Engineer")
-        self.assertEqual(paths,[REF+"-closed",REF])

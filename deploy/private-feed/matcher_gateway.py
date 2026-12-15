@@ -6,7 +6,7 @@ import os
 from matcher_adapter import ResumeMatcher
 from matcher_certs import GoogleCertificates
 from matcher_google import GoogleBoundary, google_token_verifier
-from matcher_listings import resolve_listing
+from matcher_listings import load_listing
 from matcher_portal import Portal
 from matcher_queue import MatchQueue
 from matcher_workflow import MatcherWorkflow
@@ -31,7 +31,7 @@ def from_private_config(config_path="/run/matcher/config.json", state_path="/sta
                               verify=google_token_verifier(GoogleCertificates()))
     boundary.init_pins()
     allow_uploads = os.environ.get("MATCHER_ENABLE_UPLOADS") == "true"
-    workspace = MatcherWorkflow(MatchQueue(state/"queue.sqlite"), ResumeMatcher, resolve_listing)
+    workspace = MatcherWorkflow(MatchQueue(state/"queue.sqlite"), ResumeMatcher, load_listing)
     if allow_uploads:
         workspace.start()
     return Portal(("0.0.0.0", 8308), boundary, workspace, forms, allow_uploads=allow_uploads)

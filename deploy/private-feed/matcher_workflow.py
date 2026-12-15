@@ -14,7 +14,7 @@ from threading import Event, RLock, Thread
 from time import time
 
 from matcher_adapter import DocumentUnreadable, MatcherUnavailable, SLOTS, require_id
-from matcher_listings import RoleSearch
+from matcher_listings import Listing
 from matcher_queue import QueueFull
 from matcher_upload_guard import check_resume_upload
 
@@ -31,8 +31,8 @@ class Draft:
     document: bytes | None = None
     original_pdf: bytes | None = None
     kind: str = 'docx'
-    listing_ref: str | RoleSearch | None = None
-    listing: object | None = None
+    listing_ref: str | None = None
+    listing: Listing | None = None
     source: str | None = None
     job: str | None = None
     review: dict | None = None
@@ -95,7 +95,8 @@ class MatcherWorkflow:
     def current(self, identity):
         with self.lock:
             draft = self.drafts.get(identity.slot)
-            if draft is None or draft.account != identity.key or draft.expires <= self.clock():
+            if (draft is None or draft.account != identity.key or draft.expires <= self.clock()
+                    or draft.state == "erasing"):
                 return None
             return draft.id
 
@@ -103,7 +104,7 @@ class MatcherWorkflow:
         with self.lock:
             draft = self._owned(identity, ident)
             return {"id": draft.id, "state": draft.state, "review": deepcopy(draft.review),
-                    "listing": draft.listing, "expires": int(draft.expires),
+                    "listing": draft.listing, "listing_ref": draft.listing_ref, "expires": int(draft.expires),
                     "has_original_pdf": draft.original_pdf is not None}
 
     def approve(self, identity, ident):

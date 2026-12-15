@@ -117,12 +117,13 @@ inference job; only a supervisor that has stopped the old inference can
 mark it interrupted. This does not implement a service runner or expiry of
 the separately stored résumé data.
 
-## Release candidate with automatic first draft
+## Release candidate: draft for the chosen listing
 
-- The signed-in portal accepts a role, experience level and text-only DOCX.
-  It gets up to three open, explicitly India-eligible candidates in provider
-  result order, selects the first it can verify, and starts a draft without
-  the user opening a listing. A role search sends no résumé data to Himalayas.
+- Drafts are made only for the listing the user picks: each India-eligible
+  Jobs row links to `/match?listing=<path>`. The automatic role-search pick
+  was removed (Dec 16). With a draft open for one listing, another listing
+  shows a 409 asking to delete the current draft first, so a draft is never
+  reused for a different job. The approved page links that job's Apply URL.
   The existing provider Apply link is retained; no application is submitted.
 - The current launch profile is one temporary draft, not a persistent résumé
   library or background application service. Users review the draft and approve
