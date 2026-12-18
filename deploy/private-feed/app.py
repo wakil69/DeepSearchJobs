@@ -1,7 +1,8 @@
 from collections import OrderedDict
 from datetime import datetime, timezone
 from html import escape
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
+from bounded_http import BoundedHTTPServer
 import json
 import os
 import re
@@ -207,4 +208,4 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_body(200, shell(q, body, experience).encode())
 
 if __name__ == "__main__":
-    ThreadingHTTPServer(("0.0.0.0", 8307), Handler).serve_forever()
+    BoundedHTTPServer(("0.0.0.0", 8307), Handler).serve_forever()
