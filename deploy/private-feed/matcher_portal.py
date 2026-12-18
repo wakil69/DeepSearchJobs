@@ -2,7 +2,8 @@
 from email import policy
 from email.parser import BytesParser
 from html import escape
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
+from bounded_http import BoundedHTTPServer
 import re
 from urllib.parse import parse_qs, urlsplit
 
@@ -28,7 +29,7 @@ small{color:#4c5b50}section{padding:20px;background:#fffdf8;border:1px solid #dd
 LIMITED = "Upload a PDF with selectable text (up to 5 pages) or a Word .docx, up to 2 MB. The draft stays in this workspace temporarily. No application is sent."
 
 
-class Portal(ThreadingHTTPServer):
+class Portal(BoundedHTTPServer):
     daemon_threads = True
     request_queue_size = 8
 

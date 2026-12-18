@@ -3,7 +3,7 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 COPY matcher-gateway-requirements.txt .
 RUN python -m pip install --no-cache-dir --only-binary=:all: --require-hashes -r matcher-gateway-requirements.txt
-COPY --chmod=0444 app.py matcher_adapter.py matcher_certs.py matcher_export.py matcher_gateway.py matcher_google.py matcher_listings.py matcher_portal.py matcher_pdf_sections.py matcher_pdf_layout.py matcher_queue.py matcher_upload_guard.py matcher_workflow.py ./
+COPY --chmod=0444 bounded_http.py app.py matcher_adapter.py matcher_certs.py matcher_export.py matcher_gateway.py matcher_google.py matcher_listings.py matcher_portal.py matcher_pdf_sections.py matcher_pdf_layout.py matcher_queue.py matcher_upload_guard.py matcher_workflow.py ./
 USER 65532:65532
 EXPOSE 8308
 CMD ["python","matcher_gateway.py"]

@@ -1,6 +1,6 @@
 FROM python:3.13-slim
 WORKDIR /app
-COPY --chmod=0444 app.py .
+COPY --chmod=0444 bounded_http.py app.py .
 USER 65532:65532
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 EXPOSE 8307
