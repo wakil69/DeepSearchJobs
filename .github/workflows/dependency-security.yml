@@ -180,7 +180,10 @@ jobs:
       - name: Scan the exact ARM64 model runtime digest from Compose
         run: |
           set -euo pipefail
-          image=$(docker compose -f deploy/private-feed/compose.matcher.staging.yml config --no-interpolate --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["matcher-model"]["image"])')
+          # Supply synthetic placeholders only for Compose schema validation; no services start.
+          export MATCHER_WORKER_IMAGE=unused:ci MATCHER_GATEWAY_IMAGE=unused:ci
+          export MATCHER_MODEL_FOLDER="$RUNNER_TEMP/unused-model" MATCHER_AUTH_FILE="$RUNNER_TEMP/unused-auth.json"
+          image=$(docker compose -f deploy/private-feed/compose.matcher.staging.yml config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["matcher-model"]["image"])')
           [[ "$image" =~ ^docker\.io/ollama/ollama@sha256:[a-f0-9]{64}$ ]]
           # Scan the pinned remote image directly; don't run it or fetch model weights.
           # No Docker socket or registry credentials are exposed to the scanner.
