@@ -1,0 +1,12 @@
+# Official Ollama v0.40.26 Linux ARM64 manifest (Go x/net v0.64.0).
+# Temporary downstream candidate pending an upstream image with fixed shadow-utils.
+FROM docker.io/ollama/ollama@sha256:ba838de995923de91839eac2209a38dafe5d72e38802e7de948564c3c4344544
+USER root
+RUN set -eu; \
+    apt-get update; \
+    apt-get install --yes --no-install-recommends --only-upgrade \
+      'login=1:4.13+dfsg1-4ubuntu3.4' 'passwd=1:4.13+dfsg1-4ubuntu3.4'; \
+    test "$(dpkg-query -W -f='${Version}' login)" = '1:4.13+dfsg1-4ubuntu3.4'; \
+    test "$(dpkg-query -W -f='${Version}' passwd)" = '1:4.13+dfsg1-4ubuntu3.4'; \
+    apt-get clean; rm -rf /var/lib/apt/lists/*
+USER 65532:65532

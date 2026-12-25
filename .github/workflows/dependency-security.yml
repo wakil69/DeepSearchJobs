@@ -177,16 +177,37 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Scan the exact ARM64 model runtime digest from Compose
+      - name: Build exact ARM64 patched vendor runtime
+        id: model
+        run: |
+          docker build --pull -f deploy/private-feed/matcher_runtime/Dockerfile.model \
+            -t jobs-matcher-model:ci deploy/private-feed/matcher_runtime
+          test "$(docker image inspect jobs-matcher-model:ci --format '{{.Architecture}}')" = arm64
+          docker save --output "$RUNNER_TEMP/matcher-model.tar" jobs-matcher-model:ci
+      - name: Probe patched Ollama service without network or model weights
         run: |
           set -euo pipefail
-          # Supply synthetic placeholders only for Compose schema validation; no services start.
-          export MATCHER_WORKER_IMAGE=unused:ci MATCHER_GATEWAY_IMAGE=unused:ci
-          export MATCHER_MODEL_FOLDER="$RUNNER_TEMP/unused-model" MATCHER_AUTH_FILE="$RUNNER_TEMP/unused-auth.json"
-          image=$(docker compose -f deploy/private-feed/compose.matcher.staging.yml config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["matcher-model"]["image"])')
-          [[ "$image" =~ ^docker\.io/ollama/ollama@sha256:[a-f0-9]{64}$ ]]
-          # Scan the pinned remote image directly; don't run it or fetch model weights.
-          # No Docker socket or registry credentials are exposed to the scanner.
-          docker run --rm docker.io/aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
-            image --image-src remote --platform linux/arm64 --scanners vuln --pkg-types os,library \
-            --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed=false --timeout 25m "$image"
+          cid=$(docker run -d --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --user 65532:65532 --cpus 1 --memory 3g --pids-limit 128 \
+            --tmpfs /model:rw,nosuid,size=32m,uid=65532,gid=65532,mode=0700 \
+            --tmpfs /tmp:rw,nosuid,size=256m,mode=1777 \
+            -e HOME=/model -e OLLAMA_MODELS=/model/models -e OLLAMA_NO_CLOUD=1 \
+            -e OLLAMA_HOST=127.0.0.1:11434 -e OLLAMA_NUM_PARALLEL=1 \
+            -e OLLAMA_MAX_LOADED_MODELS=1 -e OLLAMA_NOPRUNE=true \
+            --entrypoint ollama jobs-matcher-model:ci serve)
+          trap 'docker rm -f "$cid" >/dev/null' EXIT
+          for i in $(seq 1 40); do
+            if docker exec "$cid" ollama list; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs "$cid"
+          exit 1
+      - name: Scan exact patched model archive without socket or credentials
+        if: ${{ !cancelled() && steps.model.outcome == 'success' }}
+        run: |
+          docker run --rm -v "$RUNNER_TEMP/matcher-model.tar:/image.tar:ro" \
+            docker.io/aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --input /image.tar --scanners vuln --pkg-types os,library \
+            --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed=false --timeout 25m
