@@ -29,7 +29,9 @@ services:
     networks: [matcher-two-gateway, matcher-two-model]
 
   matcher-model:
-    image: docker.io/ollama/ollama@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
+    # ARM64 candidate, Ollama v0.40.26 (Go x/net v0.64.0). Do not activate until
+    # the strict image audit and synthetic model/worker release checks pass.
+    image: docker.io/ollama/ollama@sha256:ba838de995923de91839eac2209a38dafe5d72e38802e7de948564c3c4344544
     read_only: true
     user: "65532:65532"
     cap_drop: [ALL]

@@ -25,8 +25,7 @@ critical threshold, including unfixed advisories.
 
 The current live workers were separately built and are not asserted identical
 to the new CI candidate. Compare their immutable image IDs and test the exact
-replacement before any deployment. The unchanged live Ollama runtime digest
-was verified against Compose. The original upstream worker deployment also
+replacement before any deployment. The prior live Ollama runtime digest (`d7edb565…`) was verified against the old Compose pin. The newly pinned ARM64 Ollama v0.40.26 candidate uses x/net v0.64.0; production is not switched. The original upstream worker deployment also
 has separate, incompletely locked runtime dependencies (including unpinned
 `hf_xet`); npm audits cover its frontend/backend but not that Python runtime.
 This workflow does not establish security of all services, model artifacts,
@@ -105,3 +104,16 @@ patched version and rerun these tests plus the unchanged strict npm audit.
 The new lockfile resolves zero npm audit findings in the backend at the time
 of the check. CI must still pass; worker image coverage remains as documented
 above. No production configuration or application data is changed.
+
+## December 25 worker/model qualification
+
+The first worker image scan found 39 OS rows (2 critical: SQLite and zlib)
+and five high Python rows from old installer/vendor tooling; the application's
+hash lock already requires urllib3 2.8.0. The current candidate moves to
+Wolfi glibc CPython 3.13, keeps the existing fully hashed ARM64 dependency
+closure, puts the installer in a discarded build stage and verifies CA trust
+and native wheel imports. The model pin uses the official v0.40.26 ARM64
+manifest published December 24, whose source go.mod specifies x/net v0.64.0
+(fixed for the old image's Go advisories). These changes need strict scans and
+actual synthetic model/worker workflow qualification; neither image is a
+release authorization. No findings are suppressed.
