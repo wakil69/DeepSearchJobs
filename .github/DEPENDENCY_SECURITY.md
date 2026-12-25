@@ -14,12 +14,23 @@ registry, publish images, deploy, or access private application data.
   exact local image archives for high/critical OS and library advisories
   (including unfixed advisories). No Docker socket is passed to the scanner.
 
-The ARM Matcher worker's hash lock is audited, but its final image is not
-covered by the container check: worker context requires a separately pinned
-upstream source checkout. The original upstream worker deployment also has
-separate, incompletely locked runtime dependencies (including unpinned
+The workflow now also builds the ARM Matcher worker from the pinned public
+upstream Git commit using the tracked `prepare-worker-context` script. It
+probes the exact image's non-root private health endpoint with no network or
+persistent data, then scans an archive of that candidate. A separate job
+scans the immutable Ollama runtime digest from `compose.matcher.staging.yml`
+for ARM64 using the registry directly, without executing it, downloading
+model weights, or supplying credentials. Both use the same strict high and
+critical threshold, including unfixed advisories.
+
+The current live workers were separately built and are not asserted identical
+to the new CI candidate. Compare their immutable image IDs and test the exact
+replacement before any deployment. The unchanged live Ollama runtime digest
+was verified against Compose. The original upstream worker deployment also
+has separate, incompletely locked runtime dependencies (including unpinned
 `hf_xet`); npm audits cover its frontend/backend but not that Python runtime.
-Those gaps must be closed before claiming full stack/image coverage.
+This workflow does not establish security of all services, model artifacts,
+or the original upstream deployment.
 
 Dependabot configuration asks GitHub for weekly dependency update PRs. This
 does not enable repository-level alerts or security updates by itself, and

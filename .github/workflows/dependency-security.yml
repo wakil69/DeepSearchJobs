@@ -123,3 +123,67 @@ jobs:
             docker.io/aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
             image --input /image.tar --scanners vuln --pkg-types os,library \
             --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed=false --timeout 15m
+
+  matcher-worker-image-audit:
+    name: Private Matcher worker image audit
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Materialize only pinned upstream app source
+        run: |
+          set -euo pipefail
+          upstream="$RUNNER_TEMP/matcher-upstream"
+          git init "$upstream"
+          git -C "$upstream" fetch --depth=1 https://github.com/srbhr/Resume-Matcher.git 943aaf94f5a8e8ec32e8c33cb2905f438920d1b5
+          test "$(git -C "$upstream" rev-parse FETCH_HEAD)" = 943aaf94f5a8e8ec32e8c33cb2905f438920d1b5
+          deploy/private-feed/matcher_runtime/prepare-worker-context "$upstream" "$RUNNER_TEMP/matcher-context"
+      - name: Build exact ARM64 worker candidate
+        id: worker
+        run: |
+          docker build --pull -t jobs-matcher-worker:ci "$RUNNER_TEMP/matcher-context"
+          test "$(docker image inspect jobs-matcher-worker:ci --format '{{.Architecture}}')" = arm64
+          docker save --output "$RUNNER_TEMP/matcher-worker.tar" jobs-matcher-worker:ci
+      - name: Probe actual worker health without model, credentials or network
+        run: |
+          set -euo pipefail
+          cid=$(docker run -d --network none --read-only --cap-drop ALL \
+              --security-opt no-new-privileges --tmpfs /data:rw,noexec,nosuid,size=32m,uid=65532,gid=65532,mode=0700 \
+              --tmpfs /tmp:rw,noexec,nosuid,size=64m,mode=1777 jobs-matcher-worker:ci)
+          trap 'docker rm -f "$cid" >/dev/null' EXIT
+          for i in $(seq 1 30); do
+            if docker exec "$cid" python -c 'import os; from urllib.request import urlopen; assert os.geteuid() == os.getegid() == 65532; assert urlopen("http://127.0.0.1:8000/health", timeout=2).status == 200'; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs "$cid"
+          exit 1
+      - name: Scan exact worker archive (including unfixed advisories)
+        if: ${{ !cancelled() && steps.worker.outcome == 'success' }}
+        run: |
+          docker run --rm -v "$RUNNER_TEMP/matcher-worker.tar:/image.tar:ro" \
+            docker.io/aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --input /image.tar --scanners vuln --pkg-types os,library \
+            --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed=false --timeout 15m
+
+  matcher-model-image-audit:
+    name: Private Matcher model image audit
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Scan the exact ARM64 model runtime digest from Compose
+        run: |
+          set -euo pipefail
+          image=$(docker compose -f deploy/private-feed/compose.matcher.staging.yml config --no-interpolate --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["matcher-model"]["image"])')
+          [[ "$image" =~ ^docker\.io/ollama/ollama@sha256:[a-f0-9]{64}$ ]]
+          # Scan the pinned remote image directly; don't run it or fetch model weights.
+          # No Docker socket or registry credentials are exposed to the scanner.
+          docker run --rm docker.io/aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --image-src remote --platform linux/arm64 --scanners vuln --pkg-types os,library \
+            --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed=false --timeout 25m "$image"
