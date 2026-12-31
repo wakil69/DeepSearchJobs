@@ -185,7 +185,51 @@ def row(job, now=None, *, digest=False):
     salary = f'<p>{escape(job["digestSalary"])}</p>' if digest else ""
     return f'<article><div><h2>{title}</h2><p>{company} · {kind}{posted}</p><p>{loc} · {city_text} · {experience_text}</p><p class="source-line"><span>Himalayas feed</span> · {status}</p>{salary}</div><div class="actions"><a href="{escape(href, quote=True)}" target="_blank" rel="noopener noreferrer">{listing_label}</a>{assess}{tailor}</div></article>'
 
-def shell(q, body, experience="", facets="", *, digest_enabled=False, digest_page=False):
+# Public research directories, not verified live vacancies. No automated scraping or outreach.
+DISCOVERY_RESOURCES = (
+    ("Find remote roles", (
+        ("Developer job portals", "https://ihatereading.in/jobs-portals", "Find remote, startup and regional job boards."),
+        ("Curated developer jobs", "https://ihatereading.in/jobs", "Browse listings; verify they are open and India eligible."),
+        ("Developer communities", "https://ihatereading.in/developer-communities", "Look for public hiring channels and referrals."),
+    )),
+    ("Find companies first", (
+        ("Company directory", "https://ihatereading.in/company-directory", "Research products and official career pages."),
+        ("YC company directory", "https://ihatereading.in/yc-companies", "Find startup portfolios and check current hiring."),
+        ("First-cheque VC directory", "https://ihatereading.in/first-cheque-vcs", "Find early-stage investors and their portfolio companies."),
+        ("Launch platforms", "https://ihatereading.in/launch-platforms", "Find newly launched products and founders."),
+        ("Product Hunt", "https://www.producthunt.com/", "Research products, then follow official company links."),
+    )),
+    ("Prepare targeted applications", (
+        ("Cold email tools", "https://ihatereading.in/cold-email-tools", "Research professional outreach tools; review messages before sending."),
+        ("Lead generation tools", "https://ihatereading.in/lead-generation-tools", "Research public company channels; do not collect private contacts or automate outreach."),
+        ("Resume resources", "https://ihatereading.in/resume-websites", "Improve your CV before applying."),
+        ("Learning roadmaps", "https://ihatereading.in/roadmaps", "Close skill gaps identified during interviews."),
+    )),
+)
+
+def discovery_body():
+    rows = [
+        '<p>Research companies before applying. These public directories are leads, not verified jobs, salary or India-eligibility claims. No contacts are collected and no messages are sent.</p>',
+        '<section class="filter-section"><h2>Company-first checklist</h2><ol>'
+        '<li>Find recent launches and funding news; check the official company site.</li>'
+        '<li>Verify the role is full-time and open to India. Prefer remote, then hybrid, and product companies or funded startups.</li>'
+        '<li>Confirm compensation against your salary target, working hours, and evidence of healthy work-life balance.</li>'
+        '<li>Review fit against your skills and prepare a short, personalized application referencing relevant work. Send only after your own review.</li>'
+        '<li>Track the reply, interview feedback and follow-up in your career workspace.</li>'
+        '</ol></section>',
+    ]
+    for group, items in DISCOVERY_RESOURCES:
+        rows.append(f'<section><h2 class="page-heading">{escape(group)}</h2>')
+        for name, url, description in items:
+            link = safe_link(url)
+            if not link:
+                continue
+            rows.append(f'<article><div><h3>{escape(name)}</h3><p>{escape(description)}</p></div>'
+                        f'<div class="actions"><a href="{escape(link, quote=True)}" target="_blank" rel="noopener noreferrer">Open resource</a></div></article>')
+        rows.append('</section>')
+    return "".join(rows)
+
+def shell(q, body, experience="", facets="", *, digest_enabled=False, digest_page=False, discovery_page=False):
     options = "".join(
         f'<option value="{key}"{" selected" if experience == key else ""}>{label}</option>'
         for key, (label, _) in EXPERIENCE.items()
@@ -194,9 +238,13 @@ def shell(q, body, experience="", facets="", *, digest_enabled=False, digest_pag
     matcher = ('<a href="/match/career">Career workspace</a><a href="/match">Résumé matcher</a>'
                if MATCHER_LINK else "")
     digest_nav = ('<a href="/jobs">India jobs</a>' if digest_page else '<a href="/jobs?view=digest">Daily AI jobs digest</a>') if digest_enabled else ""
+    discovery_nav = '<a href="/jobs">India jobs</a>' if discovery_page else '<a href="/jobs?view=discover">Company discovery</a>'
+    show_feed_controls = not (digest_page or discovery_page)
+    heading = 'Company discovery' if discovery_page else 'Daily AI jobs digest' if digest_page else 'India remote jobs'
+    intro = 'Find employers and prepare targeted applications.' if discovery_page else 'Jobs listed as open to India by <a href="https://himalayas.app/jobs">Himalayas</a>. Confirm details with the employer.'
     return f'''<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">
-<title>DeepSearchJobs · Private feed mode</title>
+<title>DeepSearchJobs · {heading}</title>
 <style>
 *{{box-sizing:border-box}}body{{margin:0;background:#f7f6f1;color:#1f2923;font:16px/1.5 system-ui,sans-serif}}main{{max-width:820px;margin:auto;padding:32px 18px 60px}}header{{padding-bottom:16px;border-bottom:1px solid #cdd4cb}}h1{{font-size:clamp(30px,6vw,52px);letter-spacing:-.04em;margin:.12em 0}}header p{{margin:.2em 0}}.eyebrow{{font-size:.8rem;text-transform:uppercase;letter-spacing:.12em}}form{{display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,max-content) auto;gap:10px;margin:20px 0 6px;align-items:end}}form label{{display:block;font-size:.85rem;font-weight:600;margin-bottom:4px}}input,select{{width:100%;min-width:0;background:white;border:1px solid #707d72;padding:11px;font:inherit;border-radius:6px}}button{{border:0;background:#254c38;color:white;border-radius:6px;padding:11px 16px;font:inherit}}a{{color:#254c38;text-underline-offset:3px}}article{{padding:14px 0;border-bottom:1px solid #cdd4cb;display:flex;justify-content:space-between;align-items:center;gap:16px}}article h2{{font-size:1.05rem;margin:0}}article p{{margin:.12em 0;color:#45524a;font-size:.9rem}}article>div{{min-width:0}}article h2{{overflow-wrap:anywhere}}article a{{overflow-wrap:anywhere}}nav{{display:flex;gap:16px;margin-top:18px}}.filter-note{{margin:0 0 18px;color:#45524a;font-size:.85rem}}@media(max-width:490px){{form{{grid-template-columns:minmax(0,1fr) auto}}form>div:first-child{{grid-column:1/-1}}article{{align-items:flex-start;flex-direction:column;gap:6px}}}}
 main{{padding-top:16px}}h1{{font-size:clamp(27px,5vw,42px);line-height:1.15}}
@@ -209,16 +257,16 @@ header{{padding-bottom:8px}}header p{{font-size:.875rem}}.top-links{{margin:0 0 
 summary:focus-visible{{outline:2px solid #254c38;outline-offset:3px}}
 @media(max-width:490px){{article .actions{{justify-content:flex-start}}}}
 .facets{{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;margin-top:8px}}.filter-section{{padding:12px 14px;border:1px solid #cdd4cb;border-radius:8px;background:#fffdf8}}.filter-section h2{{font-size:1rem;margin:0}}.filter-section .filter-note{{margin:3px 0 8px}}.source-line span{{font-weight:650}}.page-heading{{font-size:1.1rem;margin-bottom:4px}}.page-summary{{margin:0 0 4px;color:#45524a;font-size:.88rem}}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{{outline:2px solid #254c38;outline-offset:3px}}@media(max-width:490px){{.facets{{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}.facets>div:first-of-type{{grid-column:auto}}.facets button{{grid-column:1/-1;justify-self:start}}}}
-</style></head><body><main><header>{('<nav class="top-links" aria-label="Jobs navigation">' + digest_nav + matcher + logout + "</nav>") if digest_nav or matcher or logout else ""}
-<h1>{"Daily AI jobs digest" if digest_page else "India remote jobs"}</h1><p>Jobs listed as open to India by <a href="https://himalayas.app/jobs">Himalayas</a>. Confirm details with the employer.</p></header>
-{"<div hidden>" if digest_page else ""}
+</style></head><body><main><header>{('<nav class="top-links" aria-label="Jobs navigation">' + digest_nav + discovery_nav + matcher + logout + "</nav>")}
+<h1>{heading}</h1><p>{intro}</p></header>
+{"<div hidden>" if not show_feed_controls else ""}
 <form class="search" action="/jobs" method="get">
 <label for="q">Search all feed pages</label>
 <div class="search-row"><input id="q" name="q" value="{escape(q,quote=True)}" maxlength="80" placeholder="AI Engineer"><button>Search</button></div>
 <details><summary>Experience level{(" · " + EXPERIENCE[experience][0]) if experience else ""}</summary>
 <div><label for="experience">Experience level</label><select id="experience" name="experience" aria-describedby="experience-note"><option value="">Any level</option>{options}</select></div>
 <p class="filter-note" id="experience-note">Uses the level listed by Himalayas, not years of experience.</p><button>Apply experience filter</button></details></form>
-{facets}{"</div>" if digest_page else ""}{body}</main></body></html>'''
+{facets}{"</div>" if not show_feed_controls else ""}{body}</main></body></html>'''
 
 
 
@@ -324,6 +372,8 @@ class Handler(BaseHTTPRequestHandler):
         # A blank keyword means all roles; initial entry keeps the existing default.
         args = parse_qs(url.query, max_num_fields=12, keep_blank_values=True) if url.query.count("&") < 12 else {}
         snapshots = getattr(self.server, "snapshots", None)
+        if args.get("view") == ["discover"]:
+            return self.send_body(200, shell("", discovery_body(), digest_enabled=snapshots is not None, discovery_page=True).encode())
         if args.get("view") == ["digest"]:
             if snapshots is None:
                 return self.send_body(404, b"Not found", "text/plain")
